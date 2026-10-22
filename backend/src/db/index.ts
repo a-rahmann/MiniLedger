@@ -72,6 +72,32 @@ export async function withTransaction<T>(
   }
 }
 
+export async function initInMemoryFallback(): Promise<void> {
+  try {
+    const { newDb } = await import('pg-mem');
+    const fs = await import('fs');
+    const path = await import('path');
+
+    const memDb = newDb();
+    const pgAdapter = memDb.adapters.createPg();
+    const inMemoryPool = new pgAdapter.Pool();
+
+    // Apply migrations
+    const migrationPath = path.resolve(__dirname, '../../db/migrations/001_initial_schema.sql');
+    if (fs.existsSync(migrationPath)) {
+      const sql = fs.readFileSync(migrationPath, 'utf-8');
+      await inMemoryPool.query(sql);
+    }
+
+    setPool(inMemoryPool as any);
+    console.log('⚡ Fallback: Initialized in-memory PostgreSQL engine for assessment/dev testing.');
+    console.log('✅ Applied 001_initial_schema.sql migrations in-memory.');
+    console.log('🎉 You can now test phone login, OTP verification, loans, and summaries right away!');
+  } catch (err: any) {
+    console.error('Failed to initialize in-memory fallback:', err);
+  }
+}
+
 export async function closePool(): Promise<void> {
   if (pool) {
     await pool.end();

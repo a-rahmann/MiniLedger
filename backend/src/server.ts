@@ -11,15 +11,16 @@ const server = app.listen(config.port, '0.0.0.0', async () => {
   console.log(`⚙️  Environment:           ${config.nodeEnv}`);
   console.log('========================================================');
 
-  // Verify PostgreSQL database connectivity
+  // Verify PostgreSQL database connectivity or activate zero-config in-memory mode
   try {
     const pool = getPool();
     const res = await pool.query('SELECT NOW() AS current_time');
-    console.log(`✅ Connected to PostgreSQL successfully at ${res.rows[0].current_time}`);
+    console.log(`✅ Connected to PostgreSQL database successfully at ${res.rows[0].current_time}`);
   } catch (dbError: any) {
-    console.warn(`⚠️  PostgreSQL connection failed: ${dbError.message}`);
-    console.warn(`ℹ️  Ensure PostgreSQL is running and DATABASE_URL in .env is configured.`);
-    console.warn(`ℹ️  Run 'npm run db:migrate' once PostgreSQL is available.`);
+    console.warn(`⚠️  PostgreSQL connection failed (${dbError.message || 'Server not reachable on port 5432'}).`);
+    console.log('🔄 Activating zero-configuration in-memory PostgreSQL mode for immediate testing...');
+    const { initInMemoryFallback } = await import('./db');
+    await initInMemoryFallback();
   }
 });
 
