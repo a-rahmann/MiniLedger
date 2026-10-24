@@ -1,16 +1,47 @@
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
-import { CreateLoanPayload, FinancialSummary, Loan, User } from '../types';
+import { NativeModules, Platform } from 'react-native';
+import {
+  CreateLoanPayload,
+  FinancialSummary,
+  Loan,
+  MonthlySummary,
+  RepayLoanPayload,
+  UpdateLoanPayload,
+  UpdateProfilePayload,
+  User
+} from '../types';
 
 const TOKEN_KEY = 'miniledger_jwt_token';
 
-// Configurable base URL: Android Emulator uses 10.0.2.2, Physical device uses LAN IP, Web/iOS uses localhost
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL ||
-  (Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000');
+// Automatically resolve backend host:
+// 1. EXPO_PUBLIC_API_BASE_URL env variable if specified
+// 2. Metro packager host IP from NativeModules.SourceCode.scriptURL (dynamic for physical devices over Wi-Fi)
+// 3. Current LAN IP (192.168.31.44) or localhost
+function resolveBaseUrl(): string {
+  if (process.env.EXPO_PUBLIC_API_BASE_URL) {
+    return process.env.EXPO_PUBLIC_API_BASE_URL;
+  }
+  try {
+    const scriptURL: string | undefined = NativeModules?.SourceCode?.scriptURL;
+    if (scriptURL) {
+      const match = scriptURL.match(/^https?:\/\/([^/:]+)/);
+      if (match && match[1] && match[1] !== 'localhost' && match[1] !== '127.0.0.1') {
+        return `http://${match[1]}:4000`;
+      }
+    }
+  } catch {
+    // Ignore and proceed to fallback
+  }
+  return Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
+}
+
+const API_BASE_URL = resolveBaseUrl();
+
+let cachedToken: string | null = null;
 
 // Token persistence helpers with web fallback
 export async function saveAuthToken(token: string): Promise<void> {
+  cachedToken = token;
   try {
     if (Platform.OS === 'web') {
       if (typeof localStorage !== 'undefined') {
@@ -25,15 +56,20 @@ export async function saveAuthToken(token: string): Promise<void> {
 }
 
 export async function getAuthToken(): Promise<string | null> {
+  if (cachedToken) return cachedToken;
   try {
+    let token: string | null = null;
     if (Platform.OS === 'web') {
       if (typeof localStorage !== 'undefined') {
-        return localStorage.getItem(TOKEN_KEY);
+        token = localStorage.getItem(TOKEN_KEY);
       }
-      return null;
     } else {
-      return await SecureStore.getItemAsync(TOKEN_KEY);
+      token = await SecureStore.getItemAsync(TOKEN_KEY);
     }
+    if (token) {
+      cachedToken = token;
+    }
+    return token;
   } catch (error) {
     console.error('[Storage] Error retrieving auth token:', error);
     return null;
@@ -41,6 +77,7 @@ export async function getAuthToken(): Promise<string | null> {
 }
 
 export async function removeAuthToken(): Promise<void> {
+  cachedToken = null;
   try {
     if (Platform.OS === 'web') {
       if (typeof localStorage !== 'undefined') {
@@ -56,6 +93,7 @@ export async function removeAuthToken(): Promise<void> {
 
 interface RequestOptions extends RequestInit {
   requiresAuth?: boolean;
+  timeoutMs?: number;
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
@@ -79,11 +117,18 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     ...(options.headers as Record<string, string>)
   };
 
+  const controller = new AbortController();
+  const timeoutMs = options.timeoutMs || 10000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
   try {
     const response = await fetch(url, {
       ...options,
-      headers: mergedHeaders
+      headers: mergedHeaders,
+      signal: controller.signal
     });
+
+    clearTimeout(timeoutId);
 
     const responseText = await response.text();
     let data: any = {};
@@ -108,9 +153,15 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 
     return data as T;
   } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err.name === 'AbortError') {
+      throw new Error(
+        `Connection timed out (${timeoutMs / 1000}s) connecting to ${API_BASE_URL}. Ensure your phone and PC are on the same Wi-Fi network and backend is running.`
+      );
+    }
     if (err.message && (err.message.includes('Network request failed') || err.message.includes('Failed to fetch'))) {
       throw new Error(
-        `Unable to reach MiniLedger backend at ${API_BASE_URL}. Ensure the backend server is running and your device can reach the host.`
+        `Unable to reach MiniLedger backend at ${API_BASE_URL}. Ensure the backend server is running and your phone is on the same Wi-Fi.`
       );
     }
     throw err;
@@ -123,7 +174,7 @@ export const api = {
   },
 
   // Auth Endpoints
-  async requestOtp(phoneNumber: string): Promise<{ success: boolean; message: string; data: { phoneNumber: string } }> {
+  async requestOtp(phoneNumber: string): Promise<{ success: boolean; message: string; data: { phoneNumber: string; devMockOtp?: string } }> {
     return request('/api/auth/request-otp', {
       method: 'POST',
       body: JSON.stringify({ phoneNumber }),
@@ -145,6 +196,18 @@ export const api = {
     });
   },
 
+  async updateProfile(data: UpdateProfilePayload): Promise<{ success: boolean; user: User }> {
+    return request('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  },
+
+  getProfilePhotoUrl(filename?: string | null): string | null {
+    if (!filename) return null;
+    return `${API_BASE_URL}/api/auth/profile-photo/${encodeURIComponent(filename)}`;
+  },
+
   // Summary Endpoint
   async getSummary(): Promise<FinancialSummary> {
     return request('/api/summary', {
@@ -152,9 +215,36 @@ export const api = {
     });
   },
 
+  async getMonthlySummary(month?: string): Promise<MonthlySummary> {
+    const query = month ? `?month=${encodeURIComponent(month)}` : '';
+    return request(`/api/summary/monthly${query}`, {
+      method: 'GET'
+    });
+  },
+
   // Loans Endpoints
-  async getLoans(): Promise<{ success: boolean; loans: Loan[] }> {
-    return request('/api/loans', {
+  async getLoans(params?: {
+    search?: string;
+    status?: string;
+    sortBy?: string;
+    sortOrder?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{ success: boolean; loans: Loan[]; items?: Loan[]; pagination?: any }> {
+    let query = '';
+    if (params) {
+      const parts: string[] = [];
+      if (params.search) parts.push(`search=${encodeURIComponent(params.search)}`);
+      if (params.status && params.status !== 'all') parts.push(`status=${encodeURIComponent(params.status)}`);
+      if (params.sortBy) parts.push(`sortBy=${encodeURIComponent(params.sortBy)}`);
+      if (params.sortOrder) parts.push(`sortOrder=${encodeURIComponent(params.sortOrder)}`);
+      if (params.page) parts.push(`page=${params.page}`);
+      if (params.limit) parts.push(`limit=${params.limit}`);
+      if (parts.length > 0) {
+        query = `?${parts.join('&')}`;
+      }
+    }
+    return request(`/api/loans${query}`, {
       method: 'GET'
     });
   },
@@ -166,23 +256,18 @@ export const api = {
   },
 
   async createLoan(payload: CreateLoanPayload): Promise<{ success: boolean; loan: Loan }> {
-    if (payload.receipt) {
-      // Send as multipart/form-data
-      const formData = new FormData();
-      formData.append('friendName', payload.friendName);
-      formData.append('amount', payload.amount.toString());
-      formData.append('dueDate', payload.dueDate);
-
-      const fileObj: any = {
-        uri: payload.receipt.uri,
-        name: payload.receipt.name,
-        type: payload.receipt.type
-      };
-      formData.append('receipt', fileObj);
-
+    if (payload.receipt?.base64) {
       return request('/api/loans', {
         method: 'POST',
-        body: formData
+        body: JSON.stringify({
+          friendName: payload.friendName,
+          amount: payload.amount,
+          dueDate: payload.dueDate,
+          description: payload.description || undefined,
+          receiptBase64: payload.receipt.base64,
+          receiptMimeType: payload.receipt.type,
+          receiptFileName: payload.receipt.name
+        })
       });
     }
 
@@ -191,18 +276,50 @@ export const api = {
       body: JSON.stringify({
         friendName: payload.friendName,
         amount: payload.amount,
-        dueDate: payload.dueDate
+        dueDate: payload.dueDate,
+        description: payload.description || undefined
       })
     });
   },
 
-  async markAsRepaid(id: number): Promise<{ success: boolean; message: string; loan: Loan }> {
-    return request(`/api/loans/${id}/repay`, {
-      method: 'PATCH'
+  async updateLoan(
+    id: number,
+    payload: UpdateLoanPayload
+  ): Promise<{ success: boolean; message: string; loan: Loan }> {
+    return request(`/api/loans/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
     });
   },
 
-  async uploadReceipt(loanId: number, file: { uri: string; name: string; type: string }): Promise<{ success: boolean; loan: Loan }> {
+  async markAsRepaid(
+    id: number,
+    payload?: RepayLoanPayload
+  ): Promise<{ success: boolean; message: string; loan: Loan }> {
+    return request(`/api/loans/${id}/repay`, {
+      method: 'PATCH',
+      body: payload ? JSON.stringify(payload) : undefined
+    });
+  },
+
+  async deleteLoan(id: number): Promise<{ success: boolean; message: string }> {
+    return request(`/api/loans/${id}`, {
+      method: 'DELETE'
+    });
+  },
+
+  async uploadReceipt(loanId: number, file: { base64?: string; uri: string; name: string; type: string }): Promise<{ success: boolean; loan: Loan }> {
+    if (file.base64) {
+      return request(`/api/loans/${loanId}/receipt`, {
+        method: 'POST',
+        body: JSON.stringify({
+          receiptBase64: file.base64,
+          receiptMimeType: file.type,
+          receiptFileName: file.name
+        })
+      });
+    }
+
     const formData = new FormData();
     const fileObj: any = {
       uri: file.uri,
@@ -217,7 +334,13 @@ export const api = {
     });
   },
 
-  getReceiptUrl(loanId: number): string {
-    return `${API_BASE_URL}/api/loans/${loanId}/receipt`;
+  getReceiptUrl(loanId: number, token?: string | null): string {
+    const t = token || cachedToken;
+    return `${API_BASE_URL}/api/loans/${loanId}/receipt${t ? `?token=${encodeURIComponent(t)}` : ''}`;
+  },
+
+  async getReceiptUrlAsync(loanId: number): Promise<string> {
+    const token = await getAuthToken();
+    return `${API_BASE_URL}/api/loans/${loanId}/receipt${token ? `?token=${encodeURIComponent(token)}` : ''}`;
   }
 };

@@ -7,7 +7,7 @@ import {
   TextInputProps,
   ViewStyle
 } from 'react-native';
-import { colors } from '../constants/colors';
+import { useTheme } from '../context/ThemeContext';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -24,18 +24,28 @@ export const Input: React.FC<InputProps> = ({
   style,
   ...rest
 }) => {
+  const { colors } = useTheme();
+
   return (
     <View style={[styles.container, containerStyle]}>
-      {label && <Text style={styles.label}>{label}</Text>}
-      <View style={[styles.inputWrapper, !!error && styles.inputWrapperError]}>
-        {prefix && <Text style={styles.prefix}>{prefix}</Text>}
+      {label && <Text style={[styles.label, { color: colors.text }]}>{label}</Text>}
+      <View
+        style={[
+          styles.inputWrapper,
+          {
+            backgroundColor: colors.inputBackground,
+            borderColor: error ? colors.overdue : colors.border
+          }
+        ]}
+      >
+        {prefix && <Text style={[styles.prefix, { color: colors.textSecondary }]}>{prefix}</Text>}
         <TextInput
           placeholderTextColor={colors.textMuted}
-          style={[styles.input, prefix ? { paddingLeft: 4 } : {}, style]}
+          style={[styles.input, { color: colors.text }, prefix ? { paddingLeft: 4 } : {}, style]}
           {...rest}
         />
       </View>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {error ? <Text style={[styles.errorText, { color: colors.overdue }]}>{error}</Text> : null}
     </View>
   );
 };
@@ -46,39 +56,30 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    fontWeight: '600',
-    color: colors.text,
+    fontWeight: '700',
     marginBottom: 6
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.inputBackground,
     borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     minHeight: 48
   },
-  inputWrapperError: {
-    borderColor: colors.overdue
-  },
   prefix: {
     fontSize: 16,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    fontWeight: '700',
     marginRight: 4
   },
   input: {
     flex: 1,
     fontSize: 16,
-    color: colors.text,
     paddingVertical: 10
   },
   errorText: {
-    color: colors.overdue,
     fontSize: 12,
     marginTop: 4,
-    fontWeight: '500'
+    fontWeight: '600'
   }
 });

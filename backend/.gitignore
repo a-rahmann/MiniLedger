@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Environment Variables (Keep credentials strictly local)
+.env
+.env.*
+!.env.example
+
+# TypeScript build output
+dist/
+
+# Uploaded receipts (Keep directory, ignore actual uploaded files)
+uploads/*
+!uploads/.gitkeep
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# Test coverage
+coverage/

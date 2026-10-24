@@ -156,112 +156,230 @@ mini ledger/
 
 ## Prerequisites
 
-- **Node.js**: v18.0.0 or later (v22.x recommended)
+- **Node.js**: v18.0.0 or later (v20.x or v22.x recommended)
 - **npm**: v9.0.0 or later
-- **PostgreSQL**: v14 or later (running locally on port 5432)
-- **Expo Go App** (optional, for physical device testing) or **Android Studio Emulator**
+- **PostgreSQL**: v14, v15, v16, or v17 (installed natively on Windows, running on port 5432)
+- **Expo Go App** (on physical Android/iOS phone over Wi-Fi) or **Android Studio Emulator**
 
 ---
 
-## Step-by-Step Setup Guide
+## Windows Local Setup Guide (Direct PostgreSQL, No Docker)
 
-### 1. Database Creation (PostgreSQL)
+MiniLedger uses **real PostgreSQL disk persistence exclusively**. The silent in-memory fallback has been completely removed to guarantee that all user accounts, loans, repayments, and transaction histories survive Node.js server restarts and PC reboots.
 
-Create a dedicated PostgreSQL database named `miniledger`:
+### 1. Install PostgreSQL Directly on Windows
 
-Using `psql`:
-```sql
-CREATE DATABASE miniledger;
+1. Download the official PostgreSQL Windows installer from [EnterpriseDB / postgresql.org](https://www.postgresql.org/download/windows/).
+2. Run the installer (PostgreSQL 15 or 16 recommended).
+3. In the setup wizard:
+   - Keep default installation path (e.g., `C:\Program Files\PostgreSQL\16`).
+   - Keep default components selected: PostgreSQL Server, pgAdmin 4, Command Line Tools.
+   - Set a master password for the `postgres` superuser (e.g., `postgres` or your preferred password). Remember this password!
+   - Keep the default port: `5432`.
+   - Complete installation. PostgreSQL will automatically register and start as a background Windows Service (`postgresql-x64-16`).
+
+4. Verify the Windows Service is running in PowerShell:
+   ```powershell
+   Get-Service -Name "*postgres*"
+   ```
+   *If stopped, start it:*
+   ```powershell
+   Start-Service postgresql*
+   ```
+
+### 2. Create the MiniLedger Database
+
+Open PowerShell or Command Prompt:
+
+```powershell
+# Using psql command-line:
+psql -U postgres -c "CREATE DATABASE miniledger;"
 ```
+*(Enter the password you chose during installation when prompted).*
 
-Or using PowerShell / Bash:
-```bash
-createdb -U postgres miniledger
-```
+Alternatively, you can open **pgAdmin 4**, right-click **Databases** &rarr; **Create** &rarr; **Database...**, name it `miniledger`, and click **Save**.
 
-### 2. Backend Setup & Configuration
+### 3. Backend Setup & Configuration
 
-Navigate into the `backend/` directory:
-```bash
-cd backend
-npm install
-```
+1. Open PowerShell and navigate into the `backend/` directory:
+   ```powershell
+   cd "backend"
+   npm install
+   ```
 
-Configure the environment file:
-```bash
-# Copy example environment configuration
-cp .env.example .env
-```
+2. Create your local `.env` file from `.env.example`:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-Review or edit `backend/.env`:
-```env
-PORT=4000
-NODE_ENV=development
-DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/miniledger
-JWT_SECRET=super_secret_jwt_key_miniledger_change_in_production_99887766
-JWT_EXPIRES_IN=7d
-MOCK_OTP_EXPIRY_MINUTES=5
-MOCK_OTP_RESEND_COOLDOWN_SECONDS=30
-MOCK_OTP_MAX_ATTEMPTS=3
-```
+3. Open `backend/.env` in your editor and configure your credentials:
+   ```env
+   PORT=4000
+   NODE_ENV=development
+   DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/miniledger
+   JWT_SECRET=super_secret_jwt_key_miniledger_change_in_production_99887766
+   JWT_EXPIRES_IN=7d
+   MOCK_OTP_EXPIRY_MINUTES=5
+   MOCK_OTP_RESEND_COOLDOWN_SECONDS=30
+   MOCK_OTP_MAX_ATTEMPTS=3
+   ```
+   *(Replace `YOUR_PASSWORD` with the actual password you set during PostgreSQL installation).*
 
-Run database migrations to initialize tables and indexes:
-```bash
-npm run db:migrate
-```
+4. Run database migrations to create all required tables (`users`, `loans`, `loan_repayments`) and indexes:
+   ```powershell
+   npm run db:migrate
+   ```
+   *Expected output:*
+   ```text
+   ========================================================
+   [Migration] MiniLedger Database Migrator
+   [Migration] Target Database: postgresql://postgres:****@localhost:5432/miniledger
+   ========================================================
+   [Migration] ✅ Connected to PostgreSQL database: miniledger
+   [Migration] 🚀 Applying 001_initial_schema.sql...
+   [Migration] ✅ Successfully applied 001_initial_schema.sql
+   [Migration] Done! 1 migration(s) applied successfully.
+   ```
 
-*(Optional) Seed sample entries for development:*
-```bash
-npm run db:seed
-```
+5. *(Optional)* Seed sample development records:
+   ```powershell
+   npm run db:seed
+   ```
 
-Start the backend server:
-```bash
-npm run dev
-```
+6. Start the backend server:
+   ```powershell
+   npm run dev
+   ```
+   *Expected output:*
+   ```text
+   ========================================================
+   MiniLedger Backend — Connecting to Database...
+   Target: postgresql://postgres:****@localhost:5432/miniledger
+   ========================================================
+   ========================================================
+   ✅ Connected to PostgreSQL database successfully!
+      Database:    miniledger
+      Server Time: 2026-10-24T...
+   ========================================================
+   ========================================================
+   🚀 MiniLedger Backend Server is running!
+   📡 Local URL:             http://localhost:4000
+   📱 Android Emulator URL:  http://10.0.2.2:4000
+   🌐 Bound Host:            0.0.0.0 (Accepts LAN / Emulator)
+   ⚙️  Environment:           development
+   ========================================================
+   ```
 
-The server binds to `0.0.0.0:4000`, allowing access from local host, Android emulator (`10.0.2.2`), and LAN devices.
+7. Verify `/api/health` in your browser or via curl:
+   ```powershell
+   curl http://localhost:4000/api/health
+   ```
+   *Expected response:*
+   ```json
+   {
+     "status": "ok",
+     "service": "MiniLedger Backend API",
+     "database": {
+       "status": "connected",
+       "latencyMs": 4
+     },
+     "timestamp": "2026-10-24T..."
+   }
+   ```
+
+> [!IMPORTANT]
+> **Data Persistence Guarantee**: Unlike temporary in-memory databases, PostgreSQL stores all table data permanently on your local disk. You can safely stop the backend server (`Ctrl+C`), make code edits, or reboot your PC; all user records, loans, repayment histories, and balances will remain intact.
 
 ---
 
-### 3. Mobile App Setup & Configuration
+### 4. Windows Firewall Configuration (for Physical Phone Testing)
+
+To allow your physical phone running Expo Go to reach the backend over your home/office Wi-Fi, ensure Windows Firewall permits inbound TCP connections on port 4000:
+
+Run PowerShell **as Administrator**:
+```powershell
+New-NetFirewallRule -DisplayName "MiniLedger Backend (Port 4000)" -Direction Inbound -LocalPort 4000 -Protocol TCP -Action Allow
+```
+
+---
+
+### 5. Mobile App Setup & Configuration
 
 Open a separate terminal window and navigate into the `mobile/` directory:
-```bash
+```powershell
 cd mobile
 npm install
 ```
 
 Configure the mobile environment:
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 ```
 
 Edit `mobile/.env` depending on your testing target:
 
-- **Standard Android Emulator**:
+- **Physical Android / iOS Device (via Expo Go on same Wi-Fi)**:
+  ```env
+  EXPO_PUBLIC_API_BASE_URL=http://192.168.XX.XX:4000
+  ```
+  *(Replace `192.168.XX.XX` with your computer's local Wi-Fi IP address. Ensure your phone and PC are connected to the exact same Wi-Fi network and port 4000 is permitted through Windows Firewall).*
+
+- **Standard Android Studio Emulator**:
   ```env
   EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:4000
   ```
-  *(Android emulators map `10.0.2.2` to the development machine's `localhost`)*
+  *(Android emulators map `10.0.2.2` to the host machine's `localhost`)*
 
-- **Physical Android Device (via Expo Go on same Wi-Fi)**:
-  ```env
-  EXPO_PUBLIC_API_BASE_URL=http://192.168.1.XX:4000
-  ```
-  *(Replace `192.168.1.XX` with your computer's local Wi-Fi IP address. Ensure your OS firewall allows inbound traffic on port 4000).*
-
-- **Web Browser or iOS Simulator**:
+- **Web Browser**:
   ```env
   EXPO_PUBLIC_API_BASE_URL=http://localhost:4000
   ```
 
 Start the Expo development server:
-```bash
-npm start
-# or npm run android
-# or npm run web
+```powershell
+npx expo start --lan -c
 ```
+Scan the QR code with **Expo Go** on your Android device (or the Camera app on iOS).
+
+---
+
+### 6. Troubleshooting PostgreSQL on Windows
+
+| Issue / Error | Cause | Actionable Solution |
+| :--- | :--- | :--- |
+| **`ECONNREFUSED 127.0.0.1:5432`** | PostgreSQL service is not started on Windows. | Open PowerShell as Admin and run: <br>`Start-Service postgresql*`<br>Or open `services.msc`, find **postgresql-x64-XX**, and click **Start**. |
+| **`password authentication failed for user "postgres"` (28P01)** | Incorrect database password in `backend/.env`. | Open `backend/.env` and update `DATABASE_URL` with the password configured during installation. To reset it via Command Prompt, run: <br>`psql -U postgres`<br>`ALTER USER postgres WITH PASSWORD 'postgres';` |
+| **`database "miniledger" does not exist` (3D000)** | The database has not been created yet. | Run `psql -U postgres -c "CREATE DATABASE miniledger;"` in PowerShell. |
+| **`Unable to reach MiniLedger backend` on Phone** | Phone and PC are on different networks, or Windows Firewall is blocking incoming traffic. | 1. Ensure phone is on the same Wi-Fi (not mobile data).<br>2. Run the firewall rule command from Step 4.<br>3. Verify your PC IP via `ipconfig` and update `mobile/.env`. |
+| **Migration failure** | Existing corrupted schema or missing privileges. | Check that the `postgres` user owns the `miniledger` database and run `npm run db:migrate`. |
+
+---
+
+### 7. Step-by-Step Procedure to Verify Persistence Across Restarts
+
+Follow this exact test sequence to verify real database disk persistence:
+
+1. **Verify Backend is Connected to PostgreSQL**:
+   Start the backend (`npm run dev` in `backend/`). Confirm the console logs:
+   ```text
+   ✅ Connected to PostgreSQL database successfully!
+      Database:    miniledger
+   ```
+2. **Log In and Record a Loan**:
+   In the mobile app, log in with phone number `9876543210`, enter the terminal OTP, and navigate to **Add Loan**.
+   Create a loan for `"Rahul Sharma"` of amount `₹5,000` due in 15 days.
+3. **Record a Repayment**:
+   Tap the created loan, tap **Mark Repaid** &rarr; Partial Repayment of `₹2,000`.
+   Verify the outstanding balance reflects `₹3,000`.
+4. **Kill the Backend Server**:
+   In the backend terminal, press `Ctrl + C` to shut down the server.
+5. **Restart the Backend Server**:
+   Run `npm run dev` again in the backend directory. Notice the server re-connects to PostgreSQL.
+6. **Reopen the Mobile App**:
+   Pull down to refresh the Dashboard or History screen.
+   **Verification Outcome**: The `"Rahul Sharma"` loan is immediately loaded from PostgreSQL with its recorded `₹2,000` repayment and `₹3,000` remaining balance intact.
+7. **Reboot the PC**:
+   Restart Windows. Upon restart, Windows automatically resumes the PostgreSQL service. Start `npm run dev` and confirm all records persist completely without data loss.
 
 ---
 

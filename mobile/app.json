@@ -5,11 +5,11 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F172A"
+      "backgroundColor": "#08131F"
     },
     "ios": {
       "supportsTablet": true
@@ -17,7 +17,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0F172A"
+        "backgroundColor": "#08131F"
       },
       "package": "com.miniledger.app"
     },
@@ -28,9 +28,13 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app needs access to your photos to attach receipts."
+          "photosPermission": "The app needs access to your photos to attach receipts.",
+          "cameraPermission": "The app needs access to your camera to take photos of bills and receipts."
         }
-      ]
+      ],
+      "expo-font",
+      "expo-secure-store",
+      "expo-status-bar"
     ]
   }
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '../constants/colors';
+import { useTheme } from '../context/ThemeContext';
 import { LoanStatus } from '../types';
 
 interface BadgeProps {
@@ -9,27 +9,29 @@ interface BadgeProps {
 }
 
 export const Badge: React.FC<BadgeProps> = ({ status, isOverdue = false }) => {
-  let badgeStyle = styles.pending;
-  let textStyle = styles.pendingText;
-  let label = 'Pending';
+  const { colors } = useTheme();
+
+  let bgColor = colors.pendingLight;
+  let textColor = colors.pendingDark;
   let dotColor = colors.pending;
+  let label = 'Pending';
 
   if (status === 'repaid') {
-    badgeStyle = styles.repaid;
-    textStyle = styles.repaidText;
-    label = 'Repaid';
+    bgColor = colors.repaidLight;
+    textColor = colors.repaidDark;
     dotColor = colors.repaid;
+    label = 'Repaid';
   } else if (isOverdue) {
-    badgeStyle = styles.overdue;
-    textStyle = styles.overdueText;
-    label = 'Overdue';
+    bgColor = colors.overdueLight;
+    textColor = colors.overdueDark;
     dotColor = colors.overdue;
+    label = 'Overdue';
   }
 
   return (
-    <View style={[styles.badge, badgeStyle]}>
+    <View style={[styles.badge, { backgroundColor: bgColor }]}>
       <View style={[styles.dot, { backgroundColor: dotColor }]} />
-      <Text style={[styles.text, textStyle]}>{label}</Text>
+      <Text style={[styles.text, { color: textColor }]}>{label}</Text>
     </View>
   );
 };
@@ -50,24 +52,6 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 12,
-    fontWeight: '600'
-  },
-  pending: {
-    backgroundColor: colors.pendingLight
-  },
-  pendingText: {
-    color: colors.pendingDark
-  },
-  overdue: {
-    backgroundColor: colors.overdueLight
-  },
-  overdueText: {
-    color: colors.overdueDark
-  },
-  repaid: {
-    backgroundColor: colors.repaidLight
-  },
-  repaidText: {
-    color: colors.repaidDark
+    fontWeight: '700'
   }
 });

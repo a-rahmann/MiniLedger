@@ -3,32 +3,52 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   TouchableOpacity,
-  Image,
-  Alert
+  Image
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { colors } from '../constants/colors';
+import { useTheme } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { showThemedAlert } from '../context/AlertContext';
 import { Input } from '../components/Input';
 import { Button } from '../components/Button';
+import { CalculatorModal } from '../components/CalculatorModal';
+import { ImageSourceModal } from '../components/ImageSourceModal';
+import { takePhotoWithCamera, pickImageFromGallery } from '../utils/imagePickerHelper';
 import { api } from '../services/api';
+import { companionQueue } from '../services/companionQueue';
 import { RootStackParamList } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AddLoan'>;
 
-export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
+export const AddLoanScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { colors, isDark } = useTheme();
+  const { currency } = useCurrency();
+
   const [friendName, setFriendName] = useState('');
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(
+    route.params?.initialAmount ? String(route.params.initialAmount) : ''
+  );
   const [dueDate, setDueDate] = useState('');
+  const [description, setDescription] = useState('');
   const [receiptImage, setReceiptImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [showCalculator, setShowCalculator] = useState(false);
+  const [showImageModal, setShowImageModal] = useState(false);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+
+  React.useEffect(() => {
+    if (route.params?.initialAmount) {
+      setAmount(String(route.params.initialAmount));
+    }
+  }, [route.params?.initialAmount]);
 
   // Helper to set preset date
   const setPresetDate = (daysFromNow: number) => {
@@ -43,28 +63,23 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const handlePickImage = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(
-          'Permission Required',
-          'Camera roll permission is needed to attach receipt photos.'
-        );
-        return;
-      }
+  const handleTakePhoto = async () => {
+    const asset = await takePhotoWithCamera({
+      allowsEditing: false,
+      quality: 0.7
+    });
+    if (asset) {
+      setReceiptImage(asset);
+    }
+  };
 
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.8
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        setReceiptImage(result.assets[0]);
-      }
-    } catch (err) {
-      console.error('Image picker error:', err);
+  const handlePickFromGallery = async () => {
+    const asset = await pickImageFromGallery({
+      allowsEditing: false,
+      quality: 0.7
+    });
+    if (asset) {
+      setReceiptImage(asset);
     }
   };
 
@@ -103,11 +118,12 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
       let receiptPayload;
       if (receiptImage) {
         const uriParts = receiptImage.uri.split('.');
-        const fileType = uriParts[uriParts.length - 1];
+        const fileType = uriParts[uriParts.length - 1] || 'jpg';
         receiptPayload = {
+          base64: receiptImage.base64 || undefined,
           uri: receiptImage.uri,
-          name: `receipt_${Date.now()}.${fileType}`,
-          type: `image/${fileType}`
+          name: receiptImage.fileName || `receipt_${Date.now()}.${fileType}`,
+          type: receiptImage.mimeType || `image/${fileType}`
         };
       }
 
@@ -115,20 +131,28 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
         friendName: friendName.trim(),
         amount: parseFloat(amount),
         dueDate: dueDate.trim(),
+        description: description.trim() || undefined,
         receipt: receiptPayload
+      });
+
+      // Promptly queue companion transaction confirmation (Priority 1)
+      companionQueue.notifyTransaction({
+        type: 'created',
+        friendName: friendName.trim(),
+        amount: parseFloat(amount)
       });
 
       // Navigate back to Dashboard
       navigation.goBack();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to save loan entry.');
+      showThemedAlert('Error', err.message || 'Failed to save loan entry.', [{ text: 'OK' }], 'error');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
@@ -140,14 +164,14 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
           {/* Header */}
           <View style={styles.header}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-              <Text style={styles.backText}>← Cancel</Text>
+              <Text style={[styles.backText, { color: colors.primary }]}>← Cancel</Text>
             </TouchableOpacity>
-            <Text style={styles.title}>New Loan Entry</Text>
+            <Text style={[styles.title, { color: colors.text }]}>New Loan Entry</Text>
             <View style={{ width: 60 }} />
           </View>
 
           {/* Form Card */}
-          <View style={styles.formCard}>
+          <View style={[styles.formCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Input
               label="Friend's Name"
               placeholder="e.g. Rahul Sharma"
@@ -159,10 +183,25 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
               error={errors.friendName}
             />
 
+            <View style={styles.amountLabelRow}>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                Loan Amount ({currency.code})
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowCalculator(true)}
+                style={[styles.calcHelperBtn, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}
+                activeOpacity={0.7}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Ionicons name="calculator-outline" size={13} color={colors.primary} />
+                  <Text style={[styles.calcHelperBtnText, { color: colors.primary }]}>Calculator</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+
             <Input
-              label="Loan Amount (INR)"
-              prefix="₹ "
-              placeholder="2500"
+              prefix={`${currency.symbol} `}
+              placeholder="1000"
               keyboardType="decimal-pad"
               value={amount}
               onChangeText={(text) => {
@@ -184,63 +223,90 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
             />
 
             {/* Quick Date Presets */}
-            <Text style={styles.presetLabel}>Quick Select Due Date:</Text>
+            <Text style={[styles.presetLabel, { color: colors.textSecondary }]}>Quick Select Due Date:</Text>
             <View style={styles.presetsRow}>
               <TouchableOpacity
                 onPress={() => setPresetDate(7)}
-                style={styles.presetChip}
+                style={[styles.presetChip, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}
                 activeOpacity={0.7}
               >
-                <Text style={styles.presetText}>+7 Days</Text>
+                <Text style={[styles.presetText, { color: colors.primary }]}>+7 Days</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => setPresetDate(15)}
-                style={styles.presetChip}
+                style={[styles.presetChip, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}
                 activeOpacity={0.7}
               >
-                <Text style={styles.presetText}>+15 Days</Text>
+                <Text style={[styles.presetText, { color: colors.primary }]}>+15 Days</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => setPresetDate(30)}
-                style={styles.presetChip}
+                style={[styles.presetChip, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}
                 activeOpacity={0.7}
               >
-                <Text style={styles.presetText}>+30 Days</Text>
+                <Text style={[styles.presetText, { color: colors.primary }]}>+30 Days</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => setPresetDate(-5)}
-                style={[styles.presetChip, styles.presetChipOverdue]}
+                style={[styles.presetChip, { backgroundColor: colors.overdueLight, borderColor: colors.overdue }]}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.presetText, styles.presetTextOverdue]}>Past Due (-5d)</Text>
+                <Text style={[styles.presetText, { color: colors.overdueDark }]}>Past Due (-5d)</Text>
               </TouchableOpacity>
             </View>
 
+            {/* Description / Note */}
+            <Input
+              label="Description / Purpose (Optional)"
+              placeholder="e.g. Split for dinner, electricity bill"
+              value={description}
+              onChangeText={setDescription}
+              multiline
+              numberOfLines={2}
+              style={styles.textArea}
+            />
+
             {/* Optional Receipt Attachment */}
             <View style={styles.receiptSection}>
-              <Text style={styles.sectionLabel}>Receipt Photo (Optional Bonus)</Text>
+              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Receipt or Bill Photo (Optional)</Text>
               {receiptImage ? (
-                <View style={styles.imagePreviewContainer}>
+                <View style={[styles.imagePreviewContainer, { borderColor: colors.border }]}>
                   <Image source={{ uri: receiptImage.uri }} style={styles.previewImage} />
-                  <TouchableOpacity
-                    onPress={() => setReceiptImage(null)}
-                    style={styles.removeImageButton}
-                  >
-                    <Text style={styles.removeImageText}>✕ Remove</Text>
-                  </TouchableOpacity>
+                  <View style={styles.receiptActionRow}>
+                    <TouchableOpacity
+                      onPress={() => setShowImageModal(true)}
+                      style={[styles.receiptActionBtn, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="camera-outline" size={15} color={colors.primary} />
+                      <Text style={[styles.receiptActionText, { color: colors.primary }]}>Change Photo</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setReceiptImage(null)}
+                      style={[styles.receiptActionBtn, { backgroundColor: colors.overdueLight, borderColor: colors.overdue }]}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="trash-outline" size={15} color={colors.overdue} />
+                      <Text style={[styles.receiptActionText, { color: colors.overdue }]}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ) : (
                 <TouchableOpacity
-                  onPress={handlePickImage}
-                  style={styles.uploadPlaceholder}
+                  onPress={() => setShowImageModal(true)}
+                  style={[styles.uploadPlaceholder, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.uploadIcon}>📷</Text>
-                  <Text style={styles.uploadTitle}>Attach Receipt or Bill Photo</Text>
-                  <Text style={styles.uploadSubtitle}>Supports JPG, PNG up to 5MB</Text>
+                  <View style={[styles.uploadIconCircle, { backgroundColor: colors.primaryLight }]}>
+                    <Ionicons name="camera-outline" size={24} color={colors.primary} />
+                  </View>
+                  <Text style={[styles.uploadTitle, { color: colors.text }]}>Attach Receipt or Bill Photo</Text>
+                  <Text style={[styles.uploadSubtitle, { color: colors.textSecondary }]}>
+                    Take a photo with camera or choose from gallery
+                  </Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -256,140 +322,177 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Inbuilt Calculator Modal */}
+      <CalculatorModal
+        visible={showCalculator}
+        onClose={() => setShowCalculator(false)}
+        initialValue={parseFloat(amount) || undefined}
+        onSelectAmount={(val) => {
+          setAmount(String(val));
+          if (errors.amount) setErrors((prev) => ({ ...prev, amount: '' }));
+        }}
+      />
+
+      {/* Image Source Modal (Camera / Gallery) */}
+      <ImageSourceModal
+        visible={showImageModal}
+        title="Attach Bill or Receipt"
+        subtitle="Take a photo then and there or pick from gallery"
+        onClose={() => setShowImageModal(false)}
+        onSelectCamera={handleTakePhoto}
+        onSelectGallery={handlePickFromGallery}
+      />
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   safeArea: {
-    flex: 1,
-    backgroundColor: colors.background
+    flex: 1
   },
   container: {
     flex: 1
   },
   scrollContent: {
-    padding: 20
+    padding: 20,
+    paddingBottom: 40
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 20
   },
   backButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 8
+    paddingVertical: 8,
+    paddingHorizontal: 4
   },
   backText: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '600'
+    fontSize: 16,
+    fontWeight: '700'
   },
   title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text
+    fontSize: 20,
+    fontWeight: '800'
   },
   formCard: {
-    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 3
   },
+  amountLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  calcHelperBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1
+  },
+  calcHelperBtnText: {
+    fontSize: 11,
+    fontWeight: '700'
+  },
   presetLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.textSecondary,
     marginBottom: 8
   },
   presetsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 20
+    marginBottom: 16
   },
   presetChip: {
-    backgroundColor: colors.cardSecondary,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    paddingHorizontal: 12
-  },
-  presetChipOverdue: {
-    backgroundColor: colors.overdueLight,
-    borderColor: colors.overdue
+    borderRadius: 20,
+    borderWidth: 1
   },
   presetText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.text
+    fontWeight: '600'
   },
-  presetTextOverdue: {
-    color: colors.overdueDark
+  textArea: {
+    minHeight: 56,
+    textAlignVertical: 'top'
   },
   receiptSection: {
-    marginTop: 8,
-    marginBottom: 24
+    marginBottom: 20
   },
   sectionLabel: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
-    color: colors.text,
-    marginBottom: 8
+    marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5
   },
   uploadPlaceholder: {
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: colors.border,
     borderRadius: 12,
     padding: 20,
     alignItems: 'center',
-    backgroundColor: colors.cardSecondary
+    justifyContent: 'center'
   },
-  uploadIcon: {
-    fontSize: 24,
-    marginBottom: 6
+  uploadIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8
   },
   uploadTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 2
   },
   uploadSubtitle: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 2
+    fontSize: 12
   },
   imagePreviewContainer: {
-    borderRadius: 12,
+    borderRadius: 14,
     overflow: 'hidden',
-    position: 'relative'
+    borderWidth: 1,
+    padding: 8
   },
   previewImage: {
     width: '100%',
-    height: 140,
-    borderRadius: 12
+    height: 180,
+    borderRadius: 10,
+    resizeMode: 'cover'
   },
-  removeImageButton: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 6
+  receiptActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10
   },
-  removeImageText: {
-    color: '#FFFFFF',
-    fontSize: 12,
+  receiptActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 6
+  },
+  receiptActionText: {
+    fontSize: 13,
     fontWeight: '600'
   },
   submitButton: {

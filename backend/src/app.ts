@@ -10,16 +10,36 @@ export function createApp(): express.Application {
 
   // Standard middleware
   app.use(cors());
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  app.use(express.json({ limit: '25mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
-  // Health check endpoint
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.status(200).json({
-      status: 'ok',
-      service: 'MiniLedger Backend API',
-      timestamp: new Date().toISOString()
-    });
+  // Health check endpoint with live database connectivity verification
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    try {
+      const { query } = await import('./db');
+      const start = Date.now();
+      await query('SELECT NOW() AS time');
+      const latencyMs = Date.now() - start;
+      res.status(200).json({
+        status: 'ok',
+        service: 'MiniLedger Backend API',
+        database: {
+          status: 'connected',
+          latencyMs
+        },
+        timestamp: new Date().toISOString()
+      });
+    } catch {
+      res.status(503).json({
+        status: 'error',
+        service: 'MiniLedger Backend API',
+        database: {
+          status: 'disconnected',
+          error: 'PostgreSQL database is unreachable'
+        },
+        timestamp: new Date().toISOString()
+      });
+    }
   });
 
   // Mount API routes

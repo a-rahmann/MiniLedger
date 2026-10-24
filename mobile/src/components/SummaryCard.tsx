@@ -1,12 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '../constants/colors';
-import { formatINR } from '../utils/currency';
+import { useTheme } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 interface SummaryCardProps {
   title: string;
   amount: number;
-  type?: 'primary' | 'overdue' | 'repaid' | 'neutral';
+  type?: 'primary' | 'overdue' | 'repaid' | 'pending' | 'neutral';
   count?: number;
   countLabel?: string;
 }
@@ -18,13 +18,22 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
   count,
   countLabel
 }) => {
+  const { colors, isDark } = useTheme();
+  const { formatAmount } = useCurrency();
+
   const getAmountColor = () => {
     switch (type) {
       case 'primary':
+        // Emerald strictly for primary positive total lent
         return colors.primary;
       case 'overdue':
+        // Accessible Red strictly for overdue balances
         return colors.overdue;
+      case 'pending':
+        // Muted Amber for pending / outstanding balances
+        return colors.pending;
       case 'repaid':
+        // Green for fully repaid
         return colors.repaid;
       default:
         return colors.text;
@@ -34,20 +43,20 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
   const getBorderColor = () => {
     switch (type) {
       case 'overdue':
-        return colors.overdueLight;
+        return isDark ? 'rgba(239, 68, 68, 0.3)' : colors.overdueLight;
       default:
         return colors.border;
     }
   };
 
   return (
-    <View style={[styles.card, { borderColor: getBorderColor() }]}>
-      <Text style={styles.title}>{title}</Text>
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: getBorderColor() }]}>
+      <Text style={[styles.title, { color: colors.textSecondary }]}>{title}</Text>
       <Text style={[styles.amount, { color: getAmountColor() }]}>
-        {formatINR(amount)}
+        {formatAmount(amount)}
       </Text>
       {count !== undefined && (
-        <Text style={styles.countText}>
+        <Text style={[styles.countText, { color: colors.textMuted }]}>
           {count} {countLabel || 'entries'}
         </Text>
       )}
@@ -57,34 +66,30 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowColor,
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 3,
     elevation: 2,
     flex: 1
   },
   title: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 6
+    letterSpacing: 0.6,
+    marginBottom: 4
   },
   amount: {
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 4
+    fontSize: 17,
+    fontWeight: '800',
+    marginBottom: 2
   },
   countText: {
     fontSize: 11,
-    color: colors.textMuted,
     fontWeight: '500'
   }
 });

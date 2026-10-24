@@ -4,10 +4,11 @@ import {
   Text,
   ActivityIndicator,
   StyleSheet,
+  StyleProp,
   ViewStyle,
   TextStyle
 } from 'react-native';
-import { colors } from '../constants/colors';
+import { useTheme } from '../context/ThemeContext';
 
 interface ButtonProps {
   title: string;
@@ -16,8 +17,8 @@ interface ButtonProps {
   size?: 'normal' | 'small' | 'large';
   loading?: boolean;
   disabled?: boolean;
-  style?: ViewStyle;
-  textStyle?: TextStyle;
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
   icon?: React.ReactNode;
 }
 
@@ -32,35 +33,36 @@ export const Button: React.FC<ButtonProps> = ({
   textStyle,
   icon
 }) => {
+  const { colors } = useTheme();
   const isDisabled = disabled || loading;
 
-  const getContainerStyle = () => {
+  const getContainerStyle = (): ViewStyle => {
     switch (variant) {
       case 'secondary':
-        return styles.secondaryContainer;
+        return { backgroundColor: colors.cardSecondary };
       case 'outline':
-        return styles.outlineContainer;
+        return { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.border };
       case 'danger':
-        return styles.dangerContainer;
+        return { backgroundColor: colors.overdueLight, borderWidth: 1, borderColor: colors.overdue };
       default:
-        return styles.primaryContainer;
+        return { backgroundColor: colors.primary };
     }
   };
 
-  const getTextStyle = () => {
+  const getTextStyle = (): TextStyle => {
     switch (variant) {
       case 'secondary':
-        return styles.secondaryText;
+        return { color: colors.text };
       case 'outline':
-        return styles.outlineText;
+        return { color: colors.text };
       case 'danger':
-        return styles.dangerText;
+        return { color: colors.overdueDark };
       default:
-        return styles.primaryText;
+        return { color: colors.activeTabText };
     }
   };
 
-  const getSizeStyle = () => {
+  const getSizeStyle = (): ViewStyle => {
     switch (size) {
       case 'small':
         return styles.smallSize;
@@ -110,7 +112,7 @@ export const Button: React.FC<ButtonProps> = ({
 
 const styles = StyleSheet.create({
   baseContainer: {
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row'
@@ -120,46 +122,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20
   },
   smallSize: {
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: 12
   },
   largeSize: {
     paddingVertical: 15,
     paddingHorizontal: 24
   },
-  primaryContainer: {
-    backgroundColor: colors.primary
-  },
-  secondaryContainer: {
-    backgroundColor: colors.cardSecondary
-  },
-  outlineContainer: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: colors.border
-  },
-  dangerContainer: {
-    backgroundColor: colors.overdueLight,
-    borderWidth: 1,
-    borderColor: colors.overdue
-  },
   disabledContainer: {
     opacity: 0.55
   },
   baseText: {
-    fontWeight: '600',
-    fontSize: 15
-  },
-  primaryText: {
-    color: '#FFFFFF'
-  },
-  secondaryText: {
-    color: colors.text
-  },
-  outlineText: {
-    color: colors.text
-  },
-  dangerText: {
-    color: colors.overdueDark
+    fontWeight: '700',
+    fontSize: 14
   }
 });

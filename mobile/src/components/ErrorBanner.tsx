@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 
 interface ErrorBannerProps {
@@ -17,7 +18,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
 
   return (
     <View style={styles.banner}>
-      <Text style={styles.icon}>⚠️</Text>
+      <Ionicons name="alert-circle-outline" size={18} color={colors.overdue} style={{ marginRight: 8 }} />
       <Text style={styles.message} numberOfLines={3}>
         {message}
       </Text>
@@ -29,7 +30,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
         )}
         {onDismiss && (
           <TouchableOpacity onPress={onDismiss} style={styles.dismissButton}>
-            <Text style={styles.dismissText}>✕</Text>
+            <Ionicons name="close" size={16} color={colors.overdueDark} />
           </TouchableOpacity>
         )}
       </View>
@@ -47,10 +48,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 16
-  },
-  icon: {
-    fontSize: 16,
-    marginRight: 8
   },
   message: {
     flex: 1,
@@ -79,10 +76,5 @@ const styles = StyleSheet.create({
   },
   dismissButton: {
     padding: 4
-  },
-  dismissText: {
-    fontSize: 14,
-    color: colors.overdueDark,
-    fontWeight: '700'
   }
 });

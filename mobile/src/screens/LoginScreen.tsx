@@ -3,14 +3,16 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  TouchableOpacity
+  TouchableOpacity,
+  Image
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { colors } from '../constants/colors';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../context/ThemeContext';
 import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { api } from '../services/api';
@@ -19,6 +21,7 @@ import { RootStackParamList } from '../types';
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors, isDark } = useTheme();
   const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +47,8 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
       const res = await api.requestOtp(fullPhone);
 
       navigation.navigate('Otp', {
-        phoneNumber: res.data?.phoneNumber || fullPhone
+        phoneNumber: res.data?.phoneNumber || fullPhone,
+        devMockOtp: res.data?.devMockOtp
       });
     } catch (err: any) {
       setError(err.message || 'Failed to request OTP. Please try again.');
@@ -54,7 +58,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
@@ -65,20 +69,31 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         >
           {/* Header Branding */}
           <View style={styles.brandContainer}>
-            <View style={styles.logoBadge}>
-              <Text style={styles.logoEmoji}>📒</Text>
-            </View>
-            <Text style={styles.appName}>MiniLedger</Text>
-            <Text style={styles.tagline}>Keep track of every rupee.</Text>
-            <Text style={styles.subTagline}>
+            <Image
+              source={require('../../assets/logo.png')}
+              style={styles.logoImage}
+              resizeMode="cover"
+            />
+            <Text style={[styles.appName, { color: colors.text }]}>MiniLedger</Text>
+            <Text style={[styles.tagline, { color: colors.primary }]}>Keep track of every rupee.</Text>
+            <Text style={[styles.subTagline, { color: colors.textSecondary }]}>
               Effortlessly track personal loans with friends, due dates, and repayments.
             </Text>
           </View>
 
           {/* Form Card */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Sign In / Register</Text>
-            <Text style={styles.cardSubtitle}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                shadowColor: colors.shadowColor
+              }
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: colors.text }]}>Sign In / Register</Text>
+            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>
               Enter your mobile number to receive a one-time verification code.
             </Text>
 
@@ -105,9 +120,20 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
             />
 
             {/* Assessment Note */}
-            <View style={styles.noticeBox}>
-              <Text style={styles.noticeTitle}>💡 Assessment Environment Note</Text>
-              <Text style={styles.noticeText}>
+            <View
+              style={[
+                styles.noticeBox,
+                {
+                  backgroundColor: colors.cardSecondary,
+                  borderLeftColor: colors.primary
+                }
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                <Ionicons name="information-circle-outline" size={15} color={colors.primary} />
+                <Text style={[styles.noticeTitle, { color: colors.text }]}>Assessment Environment Note</Text>
+              </View>
+              <Text style={[styles.noticeText, { color: colors.textSecondary }]}>
                 No real SMS is sent. Upon clicking &apos;Send OTP&apos;, the mock 6-digit OTP will be
                 printed directly in the backend terminal logs.
               </Text>
@@ -116,7 +142,9 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
           {/* Footer */}
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Secure & Private Personal Lending</Text>
+            <Text style={[styles.footerText, { color: colors.textMuted }]}>
+              Secure & Private Personal Lending
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -126,8 +154,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   safeArea: {
-    flex: 1,
-    backgroundColor: colors.background
+    flex: 1
   },
   container: {
     flex: 1
@@ -141,47 +168,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32
   },
-  logoBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.primary
-  },
-  logoEmoji: {
-    fontSize: 32
+  logoImage: {
+    width: 76,
+    height: 76,
+    borderRadius: 22,
+    marginBottom: 14,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4
   },
   appName: {
     fontSize: 28,
     fontWeight: '800',
-    color: colors.text,
     letterSpacing: -0.5
   },
   tagline: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
-    color: colors.primary,
     marginTop: 4
   },
   subTagline: {
     fontSize: 13,
-    color: colors.textSecondary,
     textAlign: 'center',
     marginTop: 8,
     maxWidth: 280,
     lineHeight: 18
   },
   card: {
-    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -190,12 +207,10 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: colors.text,
     marginBottom: 4
   },
   cardSubtitle: {
     fontSize: 13,
-    color: colors.textSecondary,
     marginBottom: 18,
     lineHeight: 18
   },
@@ -206,19 +221,14 @@ const styles = StyleSheet.create({
     marginTop: 20,
     padding: 12,
     borderRadius: 10,
-    backgroundColor: colors.cardSecondary,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.primary
+    borderLeftWidth: 3
   },
   noticeTitle: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 4
+    fontWeight: '700'
   },
   noticeText: {
     fontSize: 11,
-    color: colors.textSecondary,
     lineHeight: 16
   },
   footer: {
@@ -226,7 +236,6 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   footerText: {
-    fontSize: 12,
-    color: colors.textMuted
+    fontSize: 12
   }
 });

@@ -29,6 +29,13 @@ router.post(
 // Get a single loan
 router.get('/:id', (req, res, next) => loanController.getLoanById(req, res, next));
 
+// Update loan details (friendName, amount, dueDate, description)
+router.put('/:id', (req, res, next) => loanController.updateLoan(req, res, next));
+router.patch('/:id', (req, res, next) => loanController.updateLoan(req, res, next));
+
+// Delete a loan
+router.delete('/:id', (req, res, next) => loanController.deleteLoan(req, res, next));
+
 // Mark a loan as repaid
 router.patch('/:id/repay', (req, res, next) => loanController.markAsRepaid(req, res, next));
 

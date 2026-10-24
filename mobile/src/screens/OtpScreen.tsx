@@ -3,14 +3,15 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   TouchableOpacity
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { colors } from '../constants/colors';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../context/ThemeContext';
 import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { useAuth } from '../context/AuthContext';
@@ -20,10 +21,12 @@ import { RootStackParamList } from '../types';
 type Props = NativeStackScreenProps<RootStackParamList, 'Otp'>;
 
 export const OtpScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { phoneNumber } = route.params;
+  const { phoneNumber, devMockOtp } = route.params;
   const { login } = useAuth();
+  const { colors, isDark } = useTheme();
 
   const [otp, setOtp] = useState('');
+  const [activeMockOtp, setActiveMockOtp] = useState<string | null>(devMockOtp || null);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,9 +67,12 @@ export const OtpScreen: React.FC<Props> = ({ route, navigation }) => {
     setError(null);
     setResending(true);
     try {
-      await api.requestOtp(phoneNumber);
+      const res = await api.requestOtp(phoneNumber);
       setCooldown(30);
       setOtp('');
+      if (res.data?.devMockOtp) {
+        setActiveMockOtp(res.data.devMockOtp);
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to resend OTP.');
     } finally {
@@ -75,7 +81,7 @@ export const OtpScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
@@ -90,23 +96,82 @@ export const OtpScreen: React.FC<Props> = ({ route, navigation }) => {
             onPress={() => navigation.goBack()}
             activeOpacity={0.7}
           >
-            <Text style={styles.backText}>← Change Phone Number</Text>
+            <Text style={[styles.backText, { color: colors.primary }]}>← Change Phone Number</Text>
           </TouchableOpacity>
+
+          {/* Interactive Mock SMS Notification Banner */}
+          {activeMockOtp ? (
+            <View
+              style={[
+                styles.smsNotificationCard,
+                {
+                  backgroundColor: colors.cardSecondary,
+                  borderColor: colors.border
+                }
+              ]}
+            >
+              <View style={styles.smsNotificationTop}>
+                <View style={[styles.smsIconCircle, { backgroundColor: colors.primaryLight }]}>
+                  <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.primary} />
+                </View>
+                <View style={styles.smsContent}>
+                  <View style={styles.smsHeaderRow}>
+                    <Text style={[styles.smsSender, { color: colors.textSecondary }]}>MESSAGES • MOCK SMS</Text>
+                    <Text style={[styles.smsTimestamp, { color: colors.textMuted }]}>now</Text>
+                  </View>
+                  <Text style={[styles.smsBody, { color: colors.text }]}>
+                    Your MiniLedger verification code is{' '}
+                    <Text style={[styles.smsCodeBold, { color: colors.primary }]}>{activeMockOtp}</Text>.
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={[
+                  styles.autofillButton,
+                  {
+                    backgroundColor: colors.primary,
+                    borderColor: colors.primary
+                  }
+                ]}
+                onPress={() => {
+                  setOtp(activeMockOtp);
+                  if (error) setError(null);
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  <Ionicons name="flash" size={13} color={colors.activeTabText} />
+                  <Text style={[styles.autofillButtonText, { color: colors.activeTabText }]}>
+                    Autofill {activeMockOtp}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
           {/* Header */}
           <View style={styles.header}>
-            <View style={styles.iconCircle}>
-              <Text style={styles.iconText}>🔐</Text>
+            <View style={[styles.iconCircle, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}>
+              <Ionicons name="shield-checkmark-outline" size={26} color={colors.primary} />
             </View>
-            <Text style={styles.title}>Enter Verification Code</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.text }]}>Enter Verification Code</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               We sent a 6-digit code for{' '}
-              <Text style={styles.phoneHighlight}>{phoneNumber}</Text>
+              <Text style={[styles.phoneHighlight, { color: colors.text }]}>{phoneNumber}</Text>
             </Text>
           </View>
 
           {/* Form Card */}
-          <View style={styles.card}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                shadowColor: colors.shadowColor
+              }
+            ]}
+          >
             <Input
               label="6-Digit OTP"
               placeholder="••••••"
@@ -131,16 +196,16 @@ export const OtpScreen: React.FC<Props> = ({ route, navigation }) => {
 
             {/* Resend Action */}
             <View style={styles.resendContainer}>
-              <Text style={styles.resendPrompt}>Didn&apos;t receive the code? </Text>
+              <Text style={[styles.resendPrompt, { color: colors.textSecondary }]}>Didn&apos;t receive the code? </Text>
               {cooldown > 0 ? (
-                <Text style={styles.cooldownText}>Resend in {cooldown}s</Text>
+                <Text style={[styles.cooldownText, { color: colors.textMuted }]}>Resend in {cooldown}s</Text>
               ) : (
                 <TouchableOpacity
                   onPress={handleResendOtp}
                   disabled={resending}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.resendLink}>
+                  <Text style={[styles.resendLink, { color: colors.primary }]}>
                     {resending ? 'Sending...' : 'Resend Code'}
                   </Text>
                 </TouchableOpacity>
@@ -149,9 +214,20 @@ export const OtpScreen: React.FC<Props> = ({ route, navigation }) => {
           </View>
 
           {/* Assessment Terminal Helper */}
-          <View style={styles.terminalNotice}>
-            <Text style={styles.terminalNoticeTitle}>💻 Backend Terminal Log</Text>
-            <Text style={styles.terminalNoticeDesc}>
+          <View
+            style={[
+              styles.terminalNotice,
+              {
+                backgroundColor: colors.cardSecondary,
+                borderColor: colors.border
+              }
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+              <Ionicons name="terminal-outline" size={15} color={colors.primary} />
+              <Text style={[styles.terminalNoticeTitle, { color: colors.text }]}>Backend Terminal Log</Text>
+            </View>
+            <Text style={[styles.terminalNoticeDesc, { color: colors.textSecondary }]}>
               Look in the terminal running &apos;npm run dev&apos; to view the generated OTP.
             </Text>
           </View>
@@ -163,8 +239,7 @@ export const OtpScreen: React.FC<Props> = ({ route, navigation }) => {
 
 const styles = StyleSheet.create({
   safeArea: {
-    flex: 1,
-    backgroundColor: colors.background
+    flex: 1
   },
   container: {
     flex: 1
@@ -181,7 +256,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4
   },
   backText: {
-    color: colors.primary,
     fontSize: 14,
     fontWeight: '600'
   },
@@ -193,37 +267,28 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12
   },
-  iconText: {
-    fontSize: 26
-  },
   title: {
     fontSize: 22,
     fontWeight: '800',
-    color: colors.text,
     marginBottom: 6
   },
   subtitle: {
     fontSize: 14,
-    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 20
   },
   phoneHighlight: {
-    fontWeight: '700',
-    color: colors.text
+    fontWeight: '700'
   },
   card: {
-    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -245,36 +310,88 @@ const styles = StyleSheet.create({
     marginTop: 18
   },
   resendPrompt: {
-    fontSize: 13,
-    color: colors.textSecondary
+    fontSize: 13
   },
   cooldownText: {
     fontSize: 13,
-    color: colors.textMuted,
     fontWeight: '600'
   },
   resendLink: {
     fontSize: 13,
-    color: colors.primary,
     fontWeight: '700'
   },
   terminalNotice: {
     marginTop: 24,
     padding: 14,
     borderRadius: 10,
-    backgroundColor: colors.cardSecondary,
-    borderWidth: 1,
-    borderColor: colors.border
+    borderWidth: 1
   },
   terminalNoticeTitle: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 4
+    fontWeight: '700'
   },
   terminalNoticeDesc: {
     fontSize: 12,
-    color: colors.textSecondary,
     lineHeight: 16
+  },
+  smsNotificationCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 20,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3
+  },
+  smsNotificationTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start'
+  },
+  smsIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10
+  },
+  smsContent: {
+    flex: 1
+  },
+  smsHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 2
+  },
+  smsSender: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8
+  },
+  smsTimestamp: {
+    fontSize: 10
+  },
+  smsBody: {
+    fontSize: 13,
+    lineHeight: 18
+  },
+  smsCodeBold: {
+    fontWeight: '800',
+    letterSpacing: 1
+  },
+  autofillButton: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  autofillButtonText: {
+    fontSize: 12,
+    fontWeight: '700'
   }
 });

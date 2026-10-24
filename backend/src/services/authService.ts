@@ -30,7 +30,7 @@ export class AuthService {
   /**
    * Request a mock OTP for a phone number
    */
-  public async requestOtp(rawPhone: string): Promise<{ normalizedPhone: string; message: string }> {
+  public async requestOtp(rawPhone: string): Promise<{ normalizedPhone: string; message: string; otp: string }> {
     const phoneResult = validateAndNormalizePhone(rawPhone);
     if (!phoneResult.isValid || !phoneResult.normalized) {
       const error = new Error(phoneResult.error || 'Invalid phone number');
@@ -74,7 +74,8 @@ export class AuthService {
 
     return {
       normalizedPhone,
-      message: 'OTP sent successfully. Check the server terminal for the mock OTP.'
+      message: 'OTP sent successfully. Check the server terminal for the mock OTP.',
+      otp
     };
   }
 
@@ -143,19 +144,44 @@ export class AuthService {
     // Invalidate OTP immediately to prevent replay attacks
     otpChallenges.delete(normalizedPhone);
 
-    // Retrieve or create user in PostgreSQL
-    const userRes = await query(
-      `INSERT INTO users (phone_number) 
-       VALUES ($1)
-       ON CONFLICT (phone_number) DO UPDATE SET phone_number = EXCLUDED.phone_number
-       RETURNING id, phone_number, created_at`,
+    // Retrieve or create user
+    let userRes = await query(
+      'SELECT id, phone_number, name, email, profile_photo, created_at FROM users WHERE phone_number = $1',
       [normalizedPhone]
     );
+
+    if (userRes.rows.length === 0) {
+      try {
+        userRes = await query(
+          `INSERT INTO users (phone_number) 
+           VALUES ($1)
+           RETURNING id, phone_number, name, email, profile_photo, created_at`,
+          [normalizedPhone]
+        );
+      } catch (insertError: any) {
+        // If the sequence collided with an existing primary key ID (e.g. pg-mem sequence desync)
+        if (insertError.message?.includes('users_pkey') || insertError.message?.includes('duplicate key')) {
+          const maxRes = await query('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM users');
+          const nextId = Number(maxRes.rows[0]?.next_id || 1);
+          userRes = await query(
+            `INSERT INTO users (id, phone_number)
+             VALUES ($1, $2)
+             RETURNING id, phone_number, name, email, profile_photo, created_at`,
+            [nextId, normalizedPhone]
+          );
+        } else {
+          throw insertError;
+        }
+      }
+    }
 
     const dbUser = userRes.rows[0];
     const user: AuthUser = {
       id: dbUser.id,
-      phoneNumber: dbUser.phone_number
+      phoneNumber: dbUser.phone_number,
+      name: dbUser.name || null,
+      email: dbUser.email || null,
+      profilePhoto: dbUser.profile_photo || null
     };
 
     // Issue signed JWT
@@ -176,7 +202,7 @@ export class AuthService {
    */
   public async getUserById(userId: number): Promise<AuthUser> {
     const res = await query(
-      'SELECT id, phone_number, created_at FROM users WHERE id = $1',
+      'SELECT id, phone_number, name, email, profile_photo, created_at FROM users WHERE id = $1',
       [userId]
     );
 
@@ -188,7 +214,48 @@ export class AuthService {
 
     return {
       id: res.rows[0].id,
-      phoneNumber: res.rows[0].phone_number
+      phoneNumber: res.rows[0].phone_number,
+      name: res.rows[0].name || null,
+      email: res.rows[0].email || null,
+      profilePhoto: res.rows[0].profile_photo || null
+    };
+  }
+
+  /**
+   * Update user profile details (display name, email, profile photo)
+   */
+  public async updateProfile(
+    userId: number,
+    data: { name?: string | null; email?: string | null; profilePhoto?: string | null }
+  ): Promise<AuthUser> {
+    const res = await query(
+      `UPDATE users
+       SET name = CASE WHEN $1::text IS NOT NULL THEN $1::text ELSE name END,
+           email = CASE WHEN $2::text IS NOT NULL THEN $2::text ELSE email END,
+           profile_photo = CASE WHEN $3::text IS NOT NULL THEN (CASE WHEN $3::text = '__REMOVE__' THEN NULL ELSE $3::text END) ELSE profile_photo END
+       WHERE id = $4
+       RETURNING id, phone_number, name, email, profile_photo`,
+      [
+        data.name !== undefined ? (data.name ? data.name.trim() : null) : null,
+        data.email !== undefined ? (data.email ? data.email.trim() : null) : null,
+        data.profilePhoto !== undefined ? (data.profilePhoto === null ? '__REMOVE__' : data.profilePhoto.trim()) : null,
+        userId
+      ]
+    );
+
+    if (res.rows.length === 0) {
+      const error = new Error('User not found.');
+      (error as any).statusCode = 404;
+      throw error;
+    }
+
+    const row = res.rows[0];
+    return {
+      id: row.id,
+      phoneNumber: row.phone_number,
+      name: row.name || null,
+      email: row.email || null,
+      profilePhoto: row.profile_photo || null
     };
   }
 

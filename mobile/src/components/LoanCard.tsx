@@ -1,26 +1,25 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { colors } from '../constants/colors';
+import { Ionicons } from '@expo/vector-icons';
 import { Loan } from '../types';
 import { Badge } from './Badge';
-import { formatINR, formatDate } from '../utils/currency';
-import { Button } from './Button';
+import { formatDate } from '../utils/currency';
+import { useTheme } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 interface LoanCardProps {
   loan: Loan;
-  onMarkRepaid: (loan: Loan) => void;
-  onViewReceipt?: (loan: Loan) => void;
-  isRepaying?: boolean;
+  onPress: (loan: Loan) => void;
 }
 
-export const LoanCard: React.FC<LoanCardProps> = ({
-  loan,
-  onMarkRepaid,
-  onViewReceipt,
-  isRepaying = false
-}) => {
+export const LoanCard: React.FC<LoanCardProps> = ({ loan, onPress }) => {
+  const { colors, isDark } = useTheme();
+  const { formatAmount } = useCurrency();
+
   const isRepaid = loan.status === 'repaid';
   const isOverdue = loan.isOverdue && !isRepaid;
+  const hasPartialRepayment = !isRepaid && (loan.paidAmount || 0) > 0;
+  const paidPercent = loan.amount > 0 ? Math.min(100, Math.round(((loan.paidAmount || 0) / loan.amount) * 100)) : 0;
 
   // Avatar initials
   const initials = loan.friendName
@@ -31,23 +30,67 @@ export const LoanCard: React.FC<LoanCardProps> = ({
     .join('');
 
   return (
-    <View
+    <TouchableOpacity
+      onPress={() => onPress(loan)}
+      activeOpacity={0.75}
       style={[
         styles.card,
-        isOverdue && styles.overdueCard,
-        isRepaid && styles.repaidCard
+        {
+          backgroundColor: colors.card,
+          borderColor: isOverdue ? colors.overdue : colors.border
+        },
+        isRepaid && { opacity: 0.8 }
       ]}
     >
-      <View style={styles.headerRow}>
-        <View style={styles.friendInfo}>
-          <View style={[styles.avatar, isOverdue && styles.avatarOverdue]}>
-            <Text style={[styles.avatarText, isOverdue && styles.avatarTextOverdue]}>
-              {initials || 'F'}
-            </Text>
+      <View style={styles.cardContent}>
+        {/* Left: Avatar & Friend Info */}
+        <View style={styles.leftSection}>
+          <View
+            style={[
+              styles.avatar,
+              {
+                backgroundColor: isOverdue
+                  ? colors.overdueLight
+                  : isRepaid
+                  ? colors.repaidLight
+                  : colors.surfaceElevated
+              }
+            ]}
+          >
+            {initials ? (
+              <Text
+                style={[
+                  styles.avatarText,
+                  {
+                    color: isOverdue
+                      ? colors.overdueDark
+                      : isRepaid
+                      ? colors.repaidDark
+                      : colors.text
+                  }
+                ]}
+              >
+                {initials}
+              </Text>
+            ) : (
+              <Ionicons
+                name="person-outline"
+                size={16}
+                color={isOverdue ? colors.overdueDark : isRepaid ? colors.repaidDark : colors.textSecondary}
+              />
+            )}
           </View>
-          <View>
-            <Text style={styles.friendName}>{loan.friendName}</Text>
-            <Text style={styles.dateText}>
+
+          <View style={styles.textContainer}>
+            <View style={styles.nameRow}>
+              <Text style={[styles.friendName, { color: colors.text }]} numberOfLines={1}>
+                {loan.friendName}
+              </Text>
+              {Boolean(loan.receiptPath) && (
+                <Ionicons name="attach-outline" size={13} color={colors.textSecondary} style={{ marginLeft: 4 }} />
+              )}
+            </View>
+            <Text style={[styles.dateText, { color: colors.textSecondary }]}>
               {isRepaid
                 ? `Repaid on ${formatDate(loan.repaidAt || loan.dueDate)}`
                 : isOverdue
@@ -57,184 +100,151 @@ export const LoanCard: React.FC<LoanCardProps> = ({
           </View>
         </View>
 
-        <Badge status={loan.status} isOverdue={loan.isOverdue} />
-      </View>
-
-      <View style={styles.divider} />
-
-      <View style={styles.bottomRow}>
-        <View>
-          <Text style={styles.amountLabel}>Amount</Text>
+        {/* Right: Amount & Status Badge */}
+        <View style={styles.rightSection}>
           <Text
             style={[
               styles.amountValue,
-              isOverdue && styles.amountValueOverdue,
-              isRepaid && styles.amountValueRepaid
+              { color: colors.text },
+              isOverdue && { color: colors.overdue },
+              loan.status === 'pending' && !isOverdue && { color: colors.pending },
+              isRepaid && { color: colors.textSecondary, textDecorationLine: 'line-through' }
             ]}
           >
-            {formatINR(loan.amount, true)}
+            {formatAmount(loan.amount, true)}
           </Text>
-        </View>
 
-        <View style={styles.actionContainer}>
-          {loan.receiptPath && onViewReceipt && (
-            <TouchableOpacity
-              onPress={() => onViewReceipt(loan)}
-              style={styles.receiptButton}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.receiptButtonText}>📎 Receipt</Text>
-            </TouchableOpacity>
-          )}
-
-          {!isRepaid ? (
-            <Button
-              title="Mark Repaid"
-              size="small"
-              variant="outline"
-              loading={isRepaying}
-              onPress={() => onMarkRepaid(loan)}
-              style={styles.repayButton}
-              textStyle={styles.repayButtonText}
-            />
-          ) : (
-            <View style={styles.completedBadge}>
-              <Text style={styles.completedText}>✓ Settled</Text>
-            </View>
-          )}
+          <View style={styles.badgeWrapper}>
+            <Badge status={loan.status} isOverdue={loan.isOverdue} />
+          </View>
         </View>
       </View>
-    </View>
+
+      {/* Mini Installment Progress Bar (if partial repayment exists) */}
+      {hasPartialRepayment && (
+        <View style={styles.partialProgressBox}>
+          <View style={styles.partialProgressRow}>
+            <Text style={[styles.partialProgressText, { color: colors.pending }]}>
+              Paid: {paidPercent}% ({formatAmount(loan.paidAmount || 0)})
+            </Text>
+            <Text style={[styles.partialRemainingText, { color: colors.textSecondary }]}>
+              {formatAmount(loan.remainingAmount || (loan.amount - (loan.paidAmount || 0)))} left
+            </Text>
+          </View>
+          <View style={[styles.miniProgressBarTrack, { backgroundColor: colors.border }]}>
+            <View
+              style={[
+                styles.miniProgressBarFill,
+                { width: `${paidPercent}%`, backgroundColor: colors.primary }
+              ]}
+            />
+          </View>
+        </View>
+      )}
+    </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.card,
     borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowColor,
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 3,
     elevation: 2
   },
-  overdueCard: {
-    borderColor: colors.overdue,
-    borderWidth: 1.5,
-    backgroundColor: '#FFFDFD'
+  overdueCardLight: {
+    backgroundColor: '#FFFDFD',
+    borderWidth: 1.2
   },
-  repaidCard: {
-    opacity: 0.88,
-    backgroundColor: '#FAFAFA'
+  overdueCardDark: {
+    backgroundColor: '#1E1215',
+    borderWidth: 1.2
   },
-  headerRow: {
+  cardContent: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center'
   },
-  friendInfo: {
+  leftSection: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    marginRight: 8
+    marginRight: 10
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primaryLight,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12
-  },
-  avatarOverdue: {
-    backgroundColor: colors.overdueLight
+    marginRight: 10
   },
   avatarText: {
-    color: colors.primaryDark,
-    fontWeight: '700',
-    fontSize: 15
+    fontWeight: '800',
+    fontSize: 14
   },
-  avatarTextOverdue: {
-    color: colors.overdueDark
+  textContainer: {
+    flex: 1
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center'
   },
   friendName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text
+    fontSize: 15,
+    fontWeight: '700'
+  },
+  receiptIcon: {
+    fontSize: 12
   },
   dateText: {
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontSize: 11,
     marginTop: 2
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.divider,
-    marginVertical: 12
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center'
-  },
-  amountLabel: {
-    fontSize: 11,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    fontWeight: '600'
+  rightSection: {
+    alignItems: 'flex-end',
+    justifyContent: 'center'
   },
   amountValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.text,
-    marginTop: 2
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 3
   },
-  amountValueOverdue: {
-    color: colors.overdue
+  badgeWrapper: {
+    alignItems: 'flex-end'
   },
-  amountValueRepaid: {
-    color: colors.textSecondary,
-    textDecorationLine: 'line-through'
+  partialProgressBox: {
+    marginTop: 8,
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(150, 150, 150, 0.2)'
   },
-  actionContainer: {
+  partialProgressRow: {
     flexDirection: 'row',
-    alignItems: 'center'
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4
   },
-  receiptButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: colors.cardSecondary,
-    marginRight: 8
+  partialProgressText: {
+    fontSize: 10,
+    fontWeight: '700'
   },
-  receiptButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary
-  },
-  repayButton: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight
-  },
-  repayButtonText: {
-    color: colors.primaryDark,
-    fontSize: 13,
+  partialRemainingText: {
+    fontSize: 10,
     fontWeight: '600'
   },
-  completedBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-    backgroundColor: colors.repaidLight
+  miniProgressBarTrack: {
+    height: 3.5,
+    borderRadius: 2,
+    overflow: 'hidden'
   },
-  completedText: {
-    color: colors.repaidDark,
-    fontWeight: '600',
-    fontSize: 12
+  miniProgressBarFill: {
+    height: '100%',
+    borderRadius: 2
   }
 });

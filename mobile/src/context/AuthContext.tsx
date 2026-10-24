@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User } from '../types';
+import { User, UpdateProfilePayload } from '../types';
 import { api, getAuthToken, saveAuthToken, removeAuthToken } from '../services/api';
 
 interface AuthContextType {
@@ -10,6 +10,7 @@ interface AuthContextType {
   login: (phoneNumber: string, otp: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  updateUserProfile: (data: UpdateProfilePayload) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -77,6 +78,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  const updateUserProfile = async (data: UpdateProfilePayload) => {
+    const res = await api.updateProfile(data);
+    if (res.user) {
+      setUser(res.user);
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -86,7 +94,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isAuthenticated: !!token && !!user,
         login,
         logout,
-        refreshUser
+        refreshUser,
+        updateUserProfile
       }}
     >
       {children}

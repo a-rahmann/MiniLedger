@@ -20,7 +20,7 @@ export function getPool(): Pool {
 }
 
 /**
- * Allows injecting a test or custom pool (e.g. pg-mem for unit/integration tests)
+ * Allows injecting a test or custom pool for integration testing
  */
 export function setPool(customPool: Pool): void {
   if (pool) {
@@ -72,29 +72,33 @@ export async function withTransaction<T>(
   }
 }
 
-export async function initInMemoryFallback(): Promise<void> {
+export interface DatabaseConnectionInfo {
+  host: string;
+  port: number;
+  database: string;
+  serverTime: string;
+}
+
+/**
+ * Actively tests connectivity to the configured PostgreSQL instance.
+ * Throws an error if PostgreSQL is unreachable, credentials are wrong, or database doesn't exist.
+ */
+export async function verifyDatabaseConnection(): Promise<DatabaseConnectionInfo> {
+  const currentPool = getPool();
+  const client = await currentPool.connect();
   try {
-    const { newDb } = await import('pg-mem');
-    const fs = await import('fs');
-    const path = await import('path');
-
-    const memDb = newDb();
-    const pgAdapter = memDb.adapters.createPg();
-    const inMemoryPool = new pgAdapter.Pool();
-
-    // Apply migrations
-    const migrationPath = path.resolve(__dirname, '../../db/migrations/001_initial_schema.sql');
-    if (fs.existsSync(migrationPath)) {
-      const sql = fs.readFileSync(migrationPath, 'utf-8');
-      await inMemoryPool.query(sql);
-    }
-
-    setPool(inMemoryPool as any);
-    console.log('⚡ Fallback: Initialized in-memory PostgreSQL engine for assessment/dev testing.');
-    console.log('✅ Applied 001_initial_schema.sql migrations in-memory.');
-    console.log('🎉 You can now test phone login, OTP verification, loans, and summaries right away!');
-  } catch (err: any) {
-    console.error('Failed to initialize in-memory fallback:', err);
+    const res = await client.query(
+      'SELECT NOW() AS server_time, current_database() AS db_name, inet_server_addr() AS srv_addr, inet_server_port() AS srv_port'
+    );
+    const row = res.rows[0];
+    return {
+      host: row.srv_addr || 'localhost',
+      port: Number(row.srv_port || 5432),
+      database: row.db_name || 'miniledger',
+      serverTime: row.server_time instanceof Date ? row.server_time.toISOString() : String(row.server_time)
+    };
+  } finally {
+    client.release();
   }
 }
 
