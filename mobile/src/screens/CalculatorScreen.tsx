@@ -19,6 +19,8 @@ import { showThemedAlert } from '../context/AlertContext';
 import { RootStackParamList, Loan } from '../types';
 import { api } from '../services/api';
 
+import { useCalculator } from '../hooks/useCalculator';
+
 type NavProp = NativeStackNavigationProp<RootStackParamList>;
 
 interface CalculatorScreenProps {
@@ -32,121 +34,31 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = () => {
   const insets = useSafeAreaInsets();
   const bottomClearance = Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 10) + 76;
 
-  const [display, setDisplay] = useState<string>('0');
-  const [equation, setEquation] = useState<string>('');
-  const [hasEvaluated, setHasEvaluated] = useState<boolean>(false);
+  const {
+    display,
+    equation,
+    handleDigit,
+    handleOperator,
+    handleEquals,
+    handleClear,
+    handleBackspace,
+    handleToggleSign,
+    handlePercentage,
+    setDisplay,
+    setEquation,
+    setHasEvaluated
+  } = useCalculator();
 
   // Repayment picker modal states
   const [showLoanPicker, setShowLoanPicker] = useState(false);
   const [pendingLoans, setPendingLoans] = useState<Loan[]>([]);
   const [loadingLoans, setLoadingLoans] = useState(false);
 
-  const handleDigit = (digit: string) => {
-    if (hasEvaluated) {
-      setDisplay(digit);
-      setEquation('');
-      setHasEvaluated(false);
-      return;
-    }
-
-    if (display === '0' && digit !== '.') {
-      setDisplay(digit);
-    } else {
-      if (digit === '.' && display.includes('.')) return;
-      if (display.length >= 12) return;
-      setDisplay((prev) => prev + digit);
-    }
-  };
-
-  const handleOperator = (op: string) => {
-    const currentNum = parseFloat(display);
-    if (isNaN(currentNum)) return;
-
-    setEquation(`${currentNum} ${op}`);
-    setDisplay('0');
-    setHasEvaluated(false);
-  };
-
-  const handleEquals = () => {
-    if (!equation) return;
-
-    const parts = equation.trim().split(' ');
-    if (parts.length < 2) return;
-
-    const left = parseFloat(parts[0]);
-    const op = parts[1];
-    const right = parseFloat(display);
-
-    if (isNaN(left) || isNaN(right)) return;
-
-    let res = 0;
-    switch (op) {
-      case '+':
-        res = left + right;
-        break;
-      case '-':
-        res = left - right;
-        break;
-      case '×':
-      case '*':
-        res = left * right;
-        break;
-      case '÷':
-      case '/':
-        if (right === 0) {
-          showThemedAlert('Math Error', 'Cannot divide by zero', [{ text: 'OK' }], 'warning');
-          return;
-        }
-        res = left / right;
-        break;
-      default:
-        return;
-    }
-
-    const cleanRes = parseFloat(res.toFixed(2));
-    setEquation(`${left} ${op} ${right} =`);
-    setDisplay(String(cleanRes));
-    setHasEvaluated(true);
-  };
-
-  const handleClear = () => {
-    setDisplay('0');
-    setEquation('');
-    setHasEvaluated(false);
-  };
-
-  const handleBackspace = () => {
-    if (hasEvaluated) {
-      handleClear();
-      return;
-    }
-    if (display.length <= 1 || (display.length === 2 && display.startsWith('-'))) {
-      setDisplay('0');
-    } else {
-      setDisplay((prev) => prev.slice(0, -1));
-    }
-  };
-
-  const handleToggleSign = () => {
-    const val = parseFloat(display);
-    if (isNaN(val) || val === 0) return;
-    setDisplay(String(-val));
-  };
-
-  const handlePercentage = () => {
-    const val = parseFloat(display);
-    if (isNaN(val)) return;
-    const res = parseFloat((val / 100).toFixed(4));
-    setDisplay(String(res));
-  };
-
   const handleSplit = (divisor: number) => {
     const val = parseFloat(display);
     if (isNaN(val) || val <= 0) return;
     const splitVal = parseFloat((val / divisor).toFixed(2));
-    setEquation(`${val} ÷ ${divisor} =`);
     setDisplay(String(splitVal));
-    setHasEvaluated(true);
   };
 
   const handleAddTip = (percent: number) => {
