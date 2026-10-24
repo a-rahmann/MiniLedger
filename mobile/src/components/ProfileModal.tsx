@@ -8,7 +8,8 @@ import {
   ScrollView,
   Platform,
   Image,
-  ActivityIndicator
+  ActivityIndicator,
+  BackHandler
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
@@ -19,8 +20,10 @@ import { ImageSourceModal } from './ImageSourceModal';
 import { takePhotoWithCamera, pickImageFromGallery } from '../utils/imagePickerHelper';
 import { FinancialSummary, CurrencyItem } from '../types';
 import { api } from '../services/api';
+import { useWalkthrough } from '../context/WalkthroughContext';
 import { Input } from './Input';
 import { Button } from './Button';
+import { WalkthroughTarget } from './WalkthroughTarget';
 
 interface ProfileModalProps {
   visible: boolean;
@@ -36,6 +39,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const { user, logout, updateUserProfile } = useAuth();
   const { themePreference, setThemePreference, isDark, colors } = useTheme();
   const { currency, currencies, setCurrency } = useCurrency();
+  const { replayWalkthrough } = useWalkthrough();
 
   const [isEditing, setIsEditing] = useState(false);
   const [displayName, setDisplayName] = useState('');
@@ -150,14 +154,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const profilePhotoUrl = api.getProfilePhotoUrl(user?.profilePhoto);
 
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+
+  if (!visible) return null;
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
-      <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
+    <View style={[StyleSheet.absoluteFill, { zIndex: 5000 }]} pointerEvents="box-none">
+      {/* Semi-transparent Backdrop */}
+      <TouchableOpacity
+        style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
+        activeOpacity={1}
+        onPress={onClose}
+      />
+      <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]} pointerEvents="box-none">
         <View style={[styles.modalContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {/* Header */}
           <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
@@ -174,64 +190,69 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             {/* User Profile Card */}
-            <View style={[styles.profileCard, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}>
-              <TouchableOpacity
-                onPress={() => setShowPhotoSourceModal(true)}
-                activeOpacity={0.8}
-                style={styles.avatarTouchable}
+            <View style={{ marginBottom: 16 }}>
+              <WalkthroughTarget
+                id="settings-profile-card"
+                style={[styles.profileCard, { backgroundColor: colors.cardSecondary, borderColor: colors.border, marginBottom: 0 }]}
               >
-                <View style={[styles.avatarCircle, { backgroundColor: colors.primary }]}>
-                  {profilePhotoUrl ? (
-                    <Image source={{ uri: profilePhotoUrl }} style={styles.avatarImage} />
-                  ) : (
-                    <Text style={styles.avatarText}>{avatarInitials}</Text>
-                  )}
-                  {uploadingPhoto && (
-                    <View style={styles.photoLoadingOverlay}>
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    </View>
-                  )}
-                </View>
-                <View style={[styles.cameraBadge, { backgroundColor: colors.primary, borderColor: colors.card }]}>
-                  <Ionicons name="camera" size={12} color="#FFFFFF" />
-                </View>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setShowPhotoSourceModal(true)}
+                  activeOpacity={0.8}
+                  style={styles.avatarTouchable}
+                >
+                  <View style={[styles.avatarCircle, { backgroundColor: colors.primary }]}>
+                    {profilePhotoUrl ? (
+                      <Image source={{ uri: profilePhotoUrl }} style={styles.avatarImage} />
+                    ) : (
+                      <Text style={styles.avatarText}>{avatarInitials}</Text>
+                    )}
+                    {uploadingPhoto && (
+                      <View style={styles.photoLoadingOverlay}>
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      </View>
+                    )}
+                  </View>
+                  <View style={[styles.cameraBadge, { backgroundColor: colors.primary, borderColor: colors.card }]}>
+                    <Ionicons name="camera" size={12} color="#FFFFFF" />
+                  </View>
+                </TouchableOpacity>
 
-              <View style={styles.profileInfo}>
-                <View style={styles.nameHeaderRow}>
-                  <Text style={[styles.userName, { color: colors.text }]} numberOfLines={1}>
-                    {user?.name || 'MiniLedger Member'}
+                <View style={styles.profileInfo}>
+                  <View style={styles.nameHeaderRow}>
+                    <Text style={[styles.userName, { color: colors.text }]} numberOfLines={1}>
+                      {user?.name || 'MiniLedger Member'}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => setIsEditing(!isEditing)}
+                      style={[styles.editProfileBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        {!isEditing && <Ionicons name="pencil-outline" size={12} color={colors.primary} />}
+                        <Text style={[styles.editProfileBtnText, { color: colors.primary }]}>
+                          {isEditing ? 'Cancel' : 'Edit'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={[styles.userPhone, { color: colors.textSecondary }]}>
+                    {user?.phoneNumber || '+91 ••••• •••••'}
                   </Text>
-                  <TouchableOpacity
-                    onPress={() => setIsEditing(!isEditing)}
-                    style={[styles.editProfileBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      {!isEditing && <Ionicons name="pencil-outline" size={12} color={colors.primary} />}
-                      <Text style={[styles.editProfileBtnText, { color: colors.primary }]}>
-                        {isEditing ? 'Cancel' : 'Edit'}
+                  {Boolean(user?.email) && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                      <Ionicons name="mail-outline" size={13} color={colors.textSecondary} />
+                      <Text style={[styles.userEmail, { color: colors.textSecondary, marginTop: 0 }]} numberOfLines={1}>
+                        {user?.email}
                       </Text>
                     </View>
-                  </TouchableOpacity>
-                </View>
-                <Text style={[styles.userPhone, { color: colors.textSecondary }]}>
-                  {user?.phoneNumber || '+91 ••••• •••••'}
-                </Text>
-                {Boolean(user?.email) && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
-                    <Ionicons name="mail-outline" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.userEmail, { color: colors.textSecondary, marginTop: 0 }]} numberOfLines={1}>
-                      {user?.email}
-                    </Text>
-                  </View>
-                )}
-                <View style={[styles.badge, { backgroundColor: colors.primaryLight }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Ionicons name="checkmark-circle" size={12} color={colors.primaryText} />
-                    <Text style={[styles.badgeText, { color: colors.primaryText }]}>Active Account</Text>
+                  )}
+                  <View style={[styles.badge, { backgroundColor: colors.primaryLight }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons name="checkmark-circle" size={12} color={colors.primaryText} />
+                      <Text style={[styles.badgeText, { color: colors.primaryText }]}>Active Account</Text>
+                    </View>
                   </View>
                 </View>
-              </View>
+              </WalkthroughTarget>
             </View>
 
             {/* Edit Profile Form (Expandable) */}
@@ -286,138 +307,173 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
             {/* Settings Section */}
             {/* Theme Preference Setting (System, Light, Dark) */}
-            <View style={[styles.settingItemCol, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}>
-              <View style={styles.settingItemHeader}>
-                <View style={styles.settingLeft}>
-                  <View style={[styles.settingIconWrap, { backgroundColor: isDark ? 'rgba(32, 180, 134, 0.16)' : 'rgba(8, 127, 91, 0.12)' }]}>
-                    <Ionicons
-                      name={themePreference === 'system' ? 'phone-portrait-outline' : isDark ? 'moon-outline' : 'sunny-outline'}
-                      size={18}
-                      color={colors.primary}
-                    />
-                  </View>
-                  <View>
-                    <Text style={[styles.settingTitle, { color: colors.text }]}>Appearance & Theme</Text>
-                    <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
-                      {themePreference === 'system'
-                        ? `System Default (${isDark ? 'Dark Mode' : 'Light Mode'})`
-                        : themePreference === 'dark'
-                        ? 'Dark Mode (Midnight Navy & Sapphire)'
-                        : 'Light Mode (Silver-White & Sapphire)'}
-                    </Text>
+            <View style={{ marginBottom: 10 }}>
+              <WalkthroughTarget
+                id="settings-appearance-section"
+                style={[styles.settingItemCol, { backgroundColor: colors.cardSecondary, borderColor: colors.border, marginBottom: 0 }]}
+              >
+                <View style={styles.settingItemHeader}>
+                  <View style={styles.settingLeft}>
+                    <View style={[styles.settingIconWrap, { backgroundColor: isDark ? 'rgba(32, 180, 134, 0.16)' : 'rgba(8, 127, 91, 0.12)' }]}>
+                      <Ionicons
+                        name={themePreference === 'system' ? 'phone-portrait-outline' : isDark ? 'moon-outline' : 'sunny-outline'}
+                        size={18}
+                        color={colors.primary}
+                      />
+                    </View>
+                    <View>
+                      <Text style={[styles.settingTitle, { color: colors.text }]}>Appearance & Theme</Text>
+                      <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+                        {themePreference === 'system'
+                          ? `System Default (${isDark ? 'Dark Mode' : 'Light Mode'})`
+                          : themePreference === 'dark'
+                          ? 'Dark Mode (Midnight Navy & Sapphire)'
+                          : 'Light Mode (Silver-White & Sapphire)'}
+                      </Text>
+                    </View>
                   </View>
                 </View>
-              </View>
 
-              {/* 3-way Segmented Control */}
-              <View style={[styles.themeSegmentContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <TouchableOpacity
-                  style={[
-                    styles.themeSegmentBtn,
-                    themePreference === 'system' && { backgroundColor: colors.primary }
-                  ]}
-                  onPress={() => setThemePreference('system')}
-                  activeOpacity={0.7}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Ionicons
-                      name="phone-portrait-outline"
-                      size={13}
-                      color={themePreference === 'system' ? colors.activeTabText : colors.textSecondary}
-                    />
-                    <Text
-                      style={[
-                        styles.themeSegmentText,
-                        { color: themePreference === 'system' ? colors.activeTabText : colors.textSecondary },
-                        themePreference === 'system' && { fontWeight: '700' }
-                      ]}
-                    >
-                      System
-                    </Text>
-                  </View>
-                </TouchableOpacity>
+                {/* 3-way Segmented Control */}
+                <View style={[styles.themeSegmentContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <TouchableOpacity
+                    style={[
+                      styles.themeSegmentBtn,
+                      themePreference === 'system' && { backgroundColor: colors.primary }
+                    ]}
+                    onPress={() => setThemePreference('system')}
+                    activeOpacity={0.7}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons
+                        name="phone-portrait-outline"
+                        size={13}
+                        color={themePreference === 'system' ? colors.activeTabText : colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.themeSegmentText,
+                          { color: themePreference === 'system' ? colors.activeTabText : colors.textSecondary },
+                          themePreference === 'system' && { fontWeight: '700' }
+                        ]}
+                      >
+                        System
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.themeSegmentBtn,
-                    themePreference === 'light' && { backgroundColor: colors.primary }
-                  ]}
-                  onPress={() => setThemePreference('light')}
-                  activeOpacity={0.7}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Ionicons
-                      name="sunny-outline"
-                      size={13}
-                      color={themePreference === 'light' ? colors.activeTabText : colors.textSecondary}
-                    />
-                    <Text
-                      style={[
-                        styles.themeSegmentText,
-                        { color: themePreference === 'light' ? colors.activeTabText : colors.textSecondary },
-                        themePreference === 'light' && { fontWeight: '700' }
-                      ]}
-                    >
-                      Light
-                    </Text>
-                  </View>
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.themeSegmentBtn,
+                      themePreference === 'light' && { backgroundColor: colors.primary }
+                    ]}
+                    onPress={() => setThemePreference('light')}
+                    activeOpacity={0.7}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons
+                        name="sunny-outline"
+                        size={13}
+                        color={themePreference === 'light' ? colors.activeTabText : colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.themeSegmentText,
+                          { color: themePreference === 'light' ? colors.activeTabText : colors.textSecondary },
+                          themePreference === 'light' && { fontWeight: '700' }
+                        ]}
+                      >
+                        Light
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.themeSegmentBtn,
-                    themePreference === 'dark' && { backgroundColor: colors.primary }
-                  ]}
-                  onPress={() => setThemePreference('dark')}
-                  activeOpacity={0.7}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Ionicons
-                      name="moon-outline"
-                      size={13}
-                      color={themePreference === 'dark' ? colors.activeTabText : colors.textSecondary}
-                    />
-                    <Text
-                      style={[
-                        styles.themeSegmentText,
-                        { color: themePreference === 'dark' ? colors.activeTabText : colors.textSecondary },
-                        themePreference === 'dark' && { fontWeight: '700' }
-                      ]}
-                    >
-                      Dark
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
+                  <TouchableOpacity
+                    style={[
+                      styles.themeSegmentBtn,
+                      themePreference === 'dark' && { backgroundColor: colors.primary }
+                    ]}
+                    onPress={() => setThemePreference('dark')}
+                    activeOpacity={0.7}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons
+                        name="moon-outline"
+                        size={13}
+                        color={themePreference === 'dark' ? colors.activeTabText : colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.themeSegmentText,
+                          { color: themePreference === 'dark' ? colors.activeTabText : colors.textSecondary },
+                          themePreference === 'dark' && { fontWeight: '700' }
+                        ]}
+                      >
+                        Dark
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              </WalkthroughTarget>
             </View>
 
             {/* Currency Standard Setting (Interactive Selector) */}
-            <TouchableOpacity
-              style={[styles.settingItem, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}
-              onPress={() => setShowCurrencyModal(true)}
-              activeOpacity={0.8}
-            >
-              <View style={styles.settingLeft}>
-                <View style={[styles.settingIconWrap, { backgroundColor: 'rgba(5, 150, 105, 0.15)' }]}>
-                  <Text style={styles.settingIcon}>{currency.symbol}</Text>
-                </View>
-                <View>
-                  <Text style={[styles.settingTitle, { color: colors.text }]}>Currency Standard</Text>
-                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
-                    {currency.flag} {currency.name} ({currency.code})
-                  </Text>
-                </View>
-              </View>
-              <View style={[styles.currencyBadge, { backgroundColor: colors.primaryLight }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={[styles.currencyBadgeText, { color: colors.primaryText }]}>
-                    {currency.symbol} {currency.code}
-                  </Text>
-                  <Ionicons name="chevron-down" size={13} color={colors.primaryText} />
-                </View>
-              </View>
-            </TouchableOpacity>
+            <View style={{ marginBottom: 10 }}>
+              <WalkthroughTarget id="settings-currency-item" style={{ borderRadius: 12 }}>
+                <TouchableOpacity
+                  style={[styles.settingItem, { backgroundColor: colors.cardSecondary, borderColor: colors.border, marginBottom: 0 }]}
+                  onPress={() => setShowCurrencyModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.settingLeft}>
+                    <View style={[styles.settingIconWrap, { backgroundColor: 'rgba(5, 150, 105, 0.15)' }]}>
+                      <Text style={styles.settingIcon}>{currency.symbol}</Text>
+                    </View>
+                    <View>
+                      <Text style={[styles.settingTitle, { color: colors.text }]}>Currency Standard</Text>
+                      <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+                        {currency.flag} {currency.name} ({currency.code})
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={[styles.currencyBadge, { backgroundColor: colors.primaryLight }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Text style={[styles.currencyBadgeText, { color: colors.primaryText }]}>
+                        {currency.symbol} {currency.code}
+                      </Text>
+                      <Ionicons name="chevron-down" size={13} color={colors.primaryText} />
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              </WalkthroughTarget>
+            </View>
 
+            {/* Replay App Walkthrough */}
+            <View style={{ marginBottom: 10 }}>
+              <WalkthroughTarget id="settings-replay-item" style={{ borderRadius: 12 }}>
+                <TouchableOpacity
+                  style={[styles.settingItem, { backgroundColor: colors.cardSecondary, borderColor: colors.border, marginBottom: 0 }]}
+                  onPress={() => {
+                    onClose();
+                    replayWalkthrough();
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.settingLeft}>
+                    <View style={[styles.settingIconWrap, { backgroundColor: colors.primaryLight }]}>
+                      <Ionicons name="compass-outline" size={18} color={colors.primary} />
+                    </View>
+                    <View>
+                      <Text style={[styles.settingTitle, { color: colors.text }]}>Replay App Walkthrough</Text>
+                      <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+                        Take the guided interactive tour of MiniLedger again
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </WalkthroughTarget>
+            </View>
 
             {/* App version */}
             <View style={[styles.settingItem, { backgroundColor: colors.cardSecondary, borderColor: colors.border }]}>
@@ -526,7 +582,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         onSelectGallery={handlePickFromGallery}
         onRemove={handleRemovePhoto}
       />
-    </Modal>
+    </View>
   );
 };
 

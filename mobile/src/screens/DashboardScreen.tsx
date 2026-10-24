@@ -18,6 +18,8 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { ProfileModal } from '../components/ProfileModal';
 import { MascotMessageCard } from '../components/MascotMessageCard';
 import { useAuth } from '../context/AuthContext';
+import { useWalkthrough } from '../context/WalkthroughContext';
+import { WalkthroughTarget } from '../components/WalkthroughTarget';
 import { api } from '../services/api';
 import { FinancialSummary, Loan } from '../types';
 
@@ -50,15 +52,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, on
   const { user } = useAuth();
   const { formatAmount } = useCurrency();
   const insets = useSafeAreaInsets();
+  const { setAppData, setIsProfileModalOpen } = useWalkthrough();
 
   const [summary, setSummary] = useState<FinancialSummary | null>(null);
   const [loans, setLoans] = useState<Loan[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Modals
-  const [showProfileModal, setShowProfileModal] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -67,15 +67,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, on
         api.getSummary(),
         api.getLoans()
       ]);
+      const loadedLoans = loansData.loans || loansData.items || [];
       setSummary(summaryData);
-      setLoans(loansData.loans || loansData.items || []);
+      setLoans(loadedLoans);
+      setAppData(loadedLoans, summaryData);
     } catch (err: any) {
       setError(err.message || 'Failed to load dashboard data. Please try again.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [setAppData]);
 
   useEffect(() => {
     fetchData();
@@ -242,30 +244,32 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, on
         {/* Upper Section: Top Bar + Enlarged Mascot Companion */}
         <View style={styles.topSection}>
           <View style={styles.topBar}>
-            <View style={styles.brandCol}>
+            <WalkthroughTarget id="dashboard-brand-header" style={styles.brandCol}>
               <Text style={[styles.brandTitle, { color: colors.textSecondary }]}>MiniLedger</Text>
               <Text style={[styles.brandSubtitle, { color: colors.text }]}>
                 {user?.name ? `Hello, ${user.name}` : 'Personal Finance'}
               </Text>
-            </View>
+            </WalkthroughTarget>
 
-            <TouchableOpacity
-              style={[styles.profileButton, { backgroundColor: colors.card, borderColor: colors.border }]}
-              onPress={() => setShowProfileModal(true)}
-              activeOpacity={0.8}
-              accessibilityLabel="Open Profile and Settings"
-            >
-              {user?.profilePhoto ? (
-                <Image
-                  source={{ uri: api.getProfilePhotoUrl(user.profilePhoto)! }}
-                  style={styles.profileAvatarImage}
-                />
-              ) : (
-                <View style={[styles.profileAvatarFallback, { backgroundColor: colors.primary }]}>
-                  <Text style={[styles.profileAvatarText, { color: colors.activeTabText }]}>{userInitials}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
+            <WalkthroughTarget id="dashboard-profile-btn">
+              <TouchableOpacity
+                style={[styles.profileButton, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => setIsProfileModalOpen(true)}
+                activeOpacity={0.8}
+                accessibilityLabel="Open Profile and Settings"
+              >
+                {user?.profilePhoto ? (
+                  <Image
+                    source={{ uri: api.getProfilePhotoUrl(user.profilePhoto)! }}
+                    style={styles.profileAvatarImage}
+                  />
+                ) : (
+                  <View style={[styles.profileAvatarFallback, { backgroundColor: colors.primary }]}>
+                    <Text style={[styles.profileAvatarText, { color: colors.activeTabText }]}>{userInitials}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </WalkthroughTarget>
           </View>
 
           {/* 2. Character & Dynamic Thought Bubble (Adjusted downward into empty space) */}
@@ -281,84 +285,85 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, on
         {/* Lower Section: The Three Blocks shifted down to cover bottom space */}
         <View style={styles.bottomBlocksContainer}>
           {/* 3. Block 1: Outstanding Balance Section */}
-          <View
+          <WalkthroughTarget
+            id="dashboard-outstanding-card"
             style={[
               styles.heroCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              shadowColor: colors.shadowColor
-            }
-          ]}
-        >
-          <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>
-            OUTSTANDING BALANCE
-          </Text>
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                shadowColor: colors.shadowColor
+              }
+            ]}
+          >
+            <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>
+              OUTSTANDING BALANCE
+            </Text>
 
-          <Text style={[styles.heroAmount, { color: colors.text }]}>
-            {formatAmount(outstanding, true)}
-          </Text>
+            <Text style={[styles.heroAmount, { color: colors.text }]}>
+              {formatAmount(outstanding, true)}
+            </Text>
 
-          {/* Secondary Figures: Total Lent & Total Received */}
-          <View style={[styles.secondaryMetricsRow, { borderTopColor: colors.border }]}>
-            <View style={styles.secondaryMetricItem}>
-              <Text style={[styles.secondaryMetricLabel, { color: colors.textSecondary }]}>
-                Total Lent
-              </Text>
-              <Text style={[styles.secondaryMetricValue, { color: colors.text }]}>
-                {formatAmount(totalLent, true)}
-              </Text>
+            {/* Secondary Figures: Total Lent & Total Received */}
+            <View style={[styles.secondaryMetricsRow, { borderTopColor: colors.border }]}>
+              <View style={styles.secondaryMetricItem}>
+                <Text style={[styles.secondaryMetricLabel, { color: colors.textSecondary }]}>
+                  Total Lent
+                </Text>
+                <Text style={[styles.secondaryMetricValue, { color: colors.text }]}>
+                  {formatAmount(totalLent, true)}
+                </Text>
+              </View>
+
+              <View style={[styles.secondaryMetricDivider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.secondaryMetricItem}>
+                <Text style={[styles.secondaryMetricLabel, { color: colors.textSecondary }]}>
+                  Total Received
+                </Text>
+                <Text style={[styles.secondaryMetricValue, { color: colors.repaid }]}>
+                  {formatAmount(totalReceived, true)}
+                </Text>
+              </View>
             </View>
 
-            <View style={[styles.secondaryMetricDivider, { backgroundColor: colors.border }]} />
+            {/* Actions: Add Loan & Calculator */}
+            <View style={styles.heroActionsRow}>
+              <TouchableOpacity
+                style={[styles.primaryActionBtn, { backgroundColor: colors.primary }]}
+                onPress={() => navigation?.navigate('AddLoan')}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="add" size={16} color={colors.activeTabText} style={{ marginRight: 4 }} />
+                <Text style={[styles.primaryActionText, { color: colors.activeTabText }]}>
+                  New Loan
+                </Text>
+              </TouchableOpacity>
 
-            <View style={styles.secondaryMetricItem}>
-              <Text style={[styles.secondaryMetricLabel, { color: colors.textSecondary }]}>
-                Total Received
-              </Text>
-              <Text style={[styles.secondaryMetricValue, { color: colors.repaid }]}>
-                {formatAmount(totalReceived, true)}
-              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.secondaryActionBtn,
+                  {
+                    backgroundColor: colors.cardSecondary,
+                    borderColor: colors.border
+                  }
+                ]}
+                onPress={() => {
+                  if (onNavigateToTab) {
+                    onNavigateToTab('calculator');
+                  } else if (navigation?.navigate) {
+                    navigation.navigate('Main', { initialTab: 'calculator' });
+                  }
+                }}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="calculator-outline" size={14} color={colors.text} style={{ marginRight: 4 }} />
+                <Text style={[styles.secondaryActionText, { color: colors.text }]}>
+                  Calculator
+                </Text>
+              </TouchableOpacity>
             </View>
-          </View>
-
-          {/* Actions: Add Loan & Calculator */}
-          <View style={styles.heroActionsRow}>
-            <TouchableOpacity
-              style={[styles.primaryActionBtn, { backgroundColor: colors.primary }]}
-              onPress={() => navigation?.navigate('AddLoan')}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="add" size={16} color={colors.activeTabText} style={{ marginRight: 4 }} />
-              <Text style={[styles.primaryActionText, { color: colors.activeTabText }]}>
-                New Loan
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.secondaryActionBtn,
-                {
-                  backgroundColor: colors.cardSecondary,
-                  borderColor: colors.border
-                }
-              ]}
-              onPress={() => {
-                if (onNavigateToTab) {
-                  onNavigateToTab('calculator');
-                } else if (navigation?.navigate) {
-                  navigation.navigate('Main', { initialTab: 'calculator' });
-                }
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="calculator-outline" size={14} color={colors.text} style={{ marginRight: 4 }} />
-              <Text style={[styles.secondaryActionText, { color: colors.text }]}>
-                Calculator
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+          </WalkthroughTarget>
 
         {error && (
           <ErrorBanner
@@ -374,7 +379,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, on
         */}
         <View style={styles.halfAndHalfRow}>
           {/* Left Panel — Payment Alerts */}
-          <View
+          <WalkthroughTarget
+            id="dashboard-payment-alerts-panel"
             style={[
               styles.halfSectionCard,
               {
@@ -505,10 +511,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, on
                 })}
               </ScrollView>
             )}
-          </View>
+          </WalkthroughTarget>
 
           {/* Right Panel — Recent Activity */}
-          <View
+          <WalkthroughTarget
+            id="dashboard-recent-activity-panel"
             style={[
               styles.halfSectionCard,
               {
@@ -606,17 +613,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, on
                 })}
               </ScrollView>
             )}
-          </View>
+          </WalkthroughTarget>
         </View>
       </View>
     </View>
-
-      {/* Profile & Settings Modal */}
-      <ProfileModal
-        visible={showProfileModal}
-        summary={summary}
-        onClose={() => setShowProfileModal(false)}
-      />
     </SafeAreaView>
   );
 };
@@ -654,7 +654,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2
   },
   brandCol: {
-    flex: 1
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 12
   },
   brandTitle: {
     fontSize: 11.5,

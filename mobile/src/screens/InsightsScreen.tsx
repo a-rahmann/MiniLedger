@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,13 +6,16 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Platform
+  Platform,
+  useWindowDimensions
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useWalkthrough } from '../context/WalkthroughContext';
 import { api } from '../services/api';
+import { WalkthroughTarget } from '../components/WalkthroughTarget';
 import { MonthlySummary, Loan } from '../types';
 
 interface InsightsScreenProps {
@@ -24,7 +27,49 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
   const { colors, isDark } = useTheme();
   const { formatAmount } = useCurrency();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const bottomClearance = Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 10) + 76;
+
+  const scrollRef = useRef<any>(null);
+  const { isActive, currentStepConfig } = useWalkthrough();
+  const cardLayouts = useRef<{ [key: string]: { y: number; height: number } }>({});
+
+  // Auto-scroll to center target cards in the middle of the screen during walkthrough steps
+  useEffect(() => {
+    if (!isActive) return;
+    const tid = currentStepConfig.targetId;
+    if (!tid) return;
+
+    if (tid === 'insights-month-chips' || tid === 'insights-header-card') {
+      setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+      }, 80);
+    } else if (tid === 'insights-performance-chart') {
+      setTimeout(() => {
+        const layout = cardLayouts.current['insights-performance-chart'];
+        if (layout) {
+          const targetCenter = layout.y + layout.height / 2;
+          const viewportHeight = windowHeight - insets.top - bottomClearance;
+          const scrollY = Math.max(0, targetCenter - viewportHeight / 2);
+          scrollRef.current?.scrollTo({ y: scrollY, animated: true });
+        } else {
+          scrollRef.current?.scrollTo({ y: 260, animated: true });
+        }
+      }, 80);
+    } else if (tid === 'insights-recovery-section') {
+      setTimeout(() => {
+        const layout = cardLayouts.current['insights-recovery-section'];
+        if (layout) {
+          const targetCenter = layout.y + layout.height / 2;
+          const viewportHeight = windowHeight - insets.top - bottomClearance;
+          const scrollY = Math.max(0, targetCenter - viewportHeight / 2);
+          scrollRef.current?.scrollTo({ y: scrollY, animated: true });
+        } else {
+          scrollRef.current?.scrollTo({ y: 520, animated: true });
+        }
+      }, 80);
+    }
+  }, [isActive, currentStepConfig.targetId, windowHeight, insets.top, bottomClearance]);
 
   // Generate list of available months (last 12 months)
   const availableMonths = useMemo<{ label: string; value: string }[]>(() => {
@@ -287,43 +332,46 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
       </View>
 
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomClearance }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Month Selector Horizontal Scroll */}
-        <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>SELECT MONTH</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.monthScroll}
-        >
-          {availableMonths.map((m) => {
-            const isSelected = m.value === selectedMonth;
-            return (
-              <TouchableOpacity
-                key={m.value}
-                onPress={() => setSelectedMonth(m.value)}
-                style={[
-                  styles.monthChip,
-                  {
-                    backgroundColor: isSelected ? colors.primary : colors.card,
-                    borderColor: isSelected ? colors.primary : colors.border
-                  }
-                ]}
-                activeOpacity={0.7}
-              >
-                <Text
+        <WalkthroughTarget id="insights-month-chips" style={{ paddingVertical: 4, paddingHorizontal: 6, borderRadius: 14 }}>
+          <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>SELECT MONTH</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.monthScroll}
+          >
+            {availableMonths.map((m) => {
+              const isSelected = m.value === selectedMonth;
+              return (
+                <TouchableOpacity
+                  key={m.value}
+                  onPress={() => setSelectedMonth(m.value)}
                   style={[
-                    styles.monthChipText,
-                    { color: isSelected ? colors.activeTabText : colors.text }
+                    styles.monthChip,
+                    {
+                      backgroundColor: isSelected ? colors.primary : colors.card,
+                      borderColor: isSelected ? colors.primary : colors.border
+                    }
                   ]}
+                  activeOpacity={0.7}
                 >
-                  {m.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+                  <Text
+                    style={[
+                      styles.monthChipText,
+                      { color: isSelected ? colors.activeTabText : colors.text }
+                    ]}
+                  >
+                    {m.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </WalkthroughTarget>
 
         {loading ? (
           <View style={styles.loadingBox}>
@@ -343,7 +391,13 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
         ) : summary ? (
           <>
             {/* 1. Monthly Activity Overview */}
-            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}>
+            <WalkthroughTarget
+              id="insights-header-card"
+              style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}
+              onLayout={(e) => {
+                cardLayouts.current['insights-header-card'] = e.nativeEvent.layout;
+              }}
+            >
               <Text style={[styles.cardTag, { color: colors.primary }]}>ACTIVITY IN {selectedLabel.toUpperCase()}</Text>
 
               <View style={styles.metricsRow}>
@@ -391,7 +445,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
                   <View style={[styles.meterFillRepaid, { width: `${repaidPercent}%`, backgroundColor: colors.repaid }]} />
                 </View>
               </View>
-            </View>
+            </WalkthroughTarget>
 
             {/* 2. Current Account Balances */}
             <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
@@ -418,7 +472,13 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
             </View>
 
             {/* 3. Monthly Collection Performance Chart */}
-            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
+            <WalkthroughTarget
+              id="insights-performance-chart"
+              style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}
+              onLayout={(e) => {
+                cardLayouts.current['insights-performance-chart'] = e.nativeEvent.layout;
+              }}
+            >
               <View style={styles.cardHeaderFlex}>
                 <View style={{ flex: 1, marginRight: 8 }}>
                   <Text style={[styles.cardHeaderTag, { color: colors.primary }]}>
@@ -512,10 +572,16 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
                   Max: {formatAmount(maxChartVal)} • Tap any month to view details
                 </Text>
               </View>
-            </View>
+            </WalkthroughTarget>
 
             {/* 4. Recovery Rate Section */}
-            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
+            <WalkthroughTarget
+              id="insights-recovery-section"
+              style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}
+              onLayout={(e) => {
+                cardLayouts.current['insights-recovery-section'] = e.nativeEvent.layout;
+              }}
+            >
               <View style={styles.cardHeaderFlex}>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.cardHeaderTag, { color: colors.primary }]}>
@@ -582,7 +648,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
                   </Text>
                 </View>
               </View>
-            </View>
+            </WalkthroughTarget>
 
             {/* 5. Repayment Outlook Section */}
             <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
@@ -690,7 +756,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation, isTa
                 </View>
               )}
             </View>
-          </>
+        </>
         ) : null}
       </ScrollView>
     </SafeAreaView>

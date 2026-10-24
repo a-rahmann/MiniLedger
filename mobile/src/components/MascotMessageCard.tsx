@@ -12,6 +12,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { companionQueue, CompanionMessage } from '../services/companionQueue';
 import { FinancialSummary, Loan } from '../types';
+import { WalkthroughTarget } from './WalkthroughTarget';
 
 interface MascotMessageCardProps {
   summary: FinancialSummary | null;
@@ -84,23 +85,28 @@ export const MascotMessageCard: React.FC<MascotMessageCardProps> = ({
   return (
     <View style={[styles.container, isExtraNarrow && styles.containerStacked]}>
       {/* 1. Significantly Larger Book Mascot (Tappable to advance/reopen) */}
-      <TouchableOpacity
-        style={[
-          styles.mascotWrapper,
-          { width: mascotWidth, height: mascotHeight }
-        ]}
-        onPress={handlePressMascot}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityLabel="MiniLedger Mascot. Tap to advance message."
+      <WalkthroughTarget
+        id="dashboard-mascot"
+        style={{ width: mascotWidth, height: mascotHeight, justifyContent: 'center', alignItems: 'center' }}
       >
-        <Image
-          source={require('../../assets/mascot.png')}
-          style={{ width: mascotWidth, height: mascotHeight }}
-          resizeMode="contain"
-          accessibilityLabel="MiniLedger Mascot"
-        />
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.mascotWrapper,
+            { width: mascotWidth, height: mascotHeight }
+          ]}
+          onPress={handlePressMascot}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Milo, the MiniLedger Mascot. Tap to advance message."
+        >
+          <Image
+            source={require('../../assets/mascot.png')}
+            style={{ width: mascotWidth, height: mascotHeight }}
+            resizeMode="contain"
+            accessibilityLabel="Milo, the MiniLedger Mascot"
+          />
+        </TouchableOpacity>
+      </WalkthroughTarget>
 
       {/* 2. Dynamic Thought/Speech Bubble (Removed when message is null) */}
       {message && (

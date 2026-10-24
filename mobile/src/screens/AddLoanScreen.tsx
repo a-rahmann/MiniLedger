@@ -20,6 +20,7 @@ import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { CalculatorModal } from '../components/CalculatorModal';
 import { ImageSourceModal } from '../components/ImageSourceModal';
+import { WalkthroughTarget } from '../components/WalkthroughTarget';
 import { takePhotoWithCamera, pickImageFromGallery } from '../utils/imagePickerHelper';
 import { api } from '../services/api';
 import { companionQueue } from '../services/companionQueue';
@@ -171,7 +172,8 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
 
           {/* Form Card */}
-          <View style={[styles.formCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <WalkthroughTarget id="add-loan-form-container">
+            <View style={[styles.formCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Input
               label="Friend's Name"
               placeholder="e.g. Rahul Sharma"
@@ -320,6 +322,7 @@ export const AddLoanScreen: React.FC<Props> = ({ navigation, route }) => {
               style={styles.submitButton}
             />
           </View>
+        </WalkthroughTarget>
         </ScrollView>
       </KeyboardAvoidingView>
 

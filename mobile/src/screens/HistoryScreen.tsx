@@ -20,6 +20,7 @@ import { EmptyState } from '../components/EmptyState';
 import { PeopleDirectoryModal } from '../components/PeopleDirectoryModal';
 import { api } from '../services/api';
 import { Loan, RootStackParamList, SortOption } from '../types';
+import { WalkthroughTarget } from '../components/WalkthroughTarget';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList>;
 type FilterTab = 'all' | 'pending' | 'overdue' | 'repaid';
@@ -143,26 +144,29 @@ export const HistoryScreen: React.FC = () => {
         </View>
 
         {/* Small People Icon in History Header */}
-        <TouchableOpacity
-          style={[
-            styles.peopleIconButton,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.border
-            }
-          ]}
-          onPress={() => setShowPeopleDirectory(true)}
-          activeOpacity={0.7}
-          accessibilityLabel="Open People Directory"
-        >
-          <Ionicons name="people" size={20} color={colors.primary} />
-          <Text style={[styles.peopleIconText, { color: colors.primary }]}>People</Text>
-        </TouchableOpacity>
+        <WalkthroughTarget id="history-people-button">
+          <TouchableOpacity
+            style={[
+              styles.peopleIconButton,
+              {
+                backgroundColor: colors.surfaceElevated,
+                borderColor: colors.border
+              }
+            ]}
+            onPress={() => setShowPeopleDirectory(true)}
+            activeOpacity={0.7}
+            accessibilityLabel="Open People Directory"
+          >
+            <Ionicons name="people" size={20} color={colors.primary} />
+            <Text style={[styles.peopleIconText, { color: colors.primary }]}>People</Text>
+          </TouchableOpacity>
+        </WalkthroughTarget>
       </View>
 
       {/* Shorter Search Input Bar */}
       <View style={styles.searchSection}>
-        <View
+        <WalkthroughTarget
+          id="history-search-bar"
           style={[
             styles.searchBar,
             {
@@ -185,7 +189,7 @@ export const HistoryScreen: React.FC = () => {
               <Ionicons name="close-circle" size={15} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
-        </View>
+        </WalkthroughTarget>
       </View>
 
       {/* Compact Filter Tabs & Sort Button Row */}

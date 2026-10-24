@@ -7,6 +7,10 @@ import { CurrencyProvider } from './src/context/CurrencyContext';
 import { AlertProvider } from './src/context/AlertContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
+import { WalkthroughProvider } from './src/context/WalkthroughContext';
+import { WalkthroughWelcomeModal } from './src/components/WalkthroughWelcomeModal';
+import { WalkthroughOverlay } from './src/components/WalkthroughOverlay';
+
 const AppContent: React.FC = () => {
   const { isDark } = useTheme();
 
@@ -14,6 +18,8 @@ const AppContent: React.FC = () => {
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <RootNavigator />
+      <WalkthroughWelcomeModal />
+      <WalkthroughOverlay />
     </>
   );
 };
@@ -25,7 +31,9 @@ export default function App() {
         <AlertProvider>
           <CurrencyProvider>
             <AuthProvider>
-              <AppContent />
+              <WalkthroughProvider>
+                <AppContent />
+              </WalkthroughProvider>
             </AuthProvider>
           </CurrencyProvider>
         </AlertProvider>

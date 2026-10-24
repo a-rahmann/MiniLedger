@@ -9,6 +9,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
+import { WalkthroughTarget } from './WalkthroughTarget';
 
 export type NavTabKey = 'dashboard' | 'insights' | 'calculator' | 'history';
 
@@ -97,7 +98,8 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
       ]}
       pointerEvents="box-none"
     >
-      <View
+      <WalkthroughTarget
+        id="bottom-nav-bar"
         style={[
           styles.pillContainer,
           {
@@ -114,28 +116,34 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
         {renderTab(TABS[1])}
 
         {/* 3. Central Add Button */}
-        <TouchableOpacity
-          style={[
-            styles.centerAddButton,
-            {
-              backgroundColor: isDark ? colors.surfaceElevated : colors.cardSecondary,
-              borderColor: colors.border
-            }
-          ]}
-          onPress={onPressAdd}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Add loan or repayment"
+        <WalkthroughTarget
+          id="nav-add-button"
+          style={{ width: 44, height: 44, marginHorizontal: 4 }}
         >
-          <Ionicons name="add" size={24} color={colors.primary} />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.centerAddButton,
+              {
+                backgroundColor: isDark ? colors.surfaceElevated : colors.cardSecondary,
+                borderColor: colors.border,
+                marginHorizontal: 0
+              }
+            ]}
+            onPress={onPressAdd}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Add loan or repayment"
+          >
+            <Ionicons name="add" size={24} color={colors.primary} />
+          </TouchableOpacity>
+        </WalkthroughTarget>
 
         {/* 4. Calculator */}
         {renderTab(TABS[2])}
 
         {/* 5. History */}
         {renderTab(TABS[3])}
-      </View>
+      </WalkthroughTarget>
     </View>
   );
 };

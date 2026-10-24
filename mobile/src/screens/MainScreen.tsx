@@ -5,20 +5,30 @@ import { useTheme } from '../context/ThemeContext';
 import { RootStackParamList } from '../types';
 import { FloatingBottomNav, NavTabKey } from '../components/FloatingBottomNav';
 import { AddActionSheet } from '../components/AddActionSheet';
+import { ProfileModal } from '../components/ProfileModal';
 import { DashboardScreen } from './DashboardScreen';
 import { InsightsScreen } from './InsightsScreen';
 import { CalculatorScreen } from './CalculatorScreen';
 import { HistoryScreen } from './HistoryScreen';
 
+import { useWalkthrough } from '../context/WalkthroughContext';
+
 type Props = NativeStackScreenProps<RootStackParamList, 'Main'>;
 
 export const MainScreen: React.FC<Props> = ({ route, navigation }) => {
   const { colors } = useTheme();
+  const { setTabSwitchHandler, isProfileModalOpen, setIsProfileModalOpen, summary } = useWalkthrough();
 
   const [activeTab, setActiveTab] = useState<NavTabKey>(
     route.params?.initialTab || 'dashboard'
   );
   const [showAddActionSheet, setShowAddActionSheet] = useState(false);
+
+  useEffect(() => {
+    setTabSwitchHandler((tab) => {
+      setActiveTab(tab);
+    });
+  }, [setTabSwitchHandler]);
 
   useEffect(() => {
     if (route.params?.initialTab) {
@@ -58,6 +68,13 @@ export const MainScreen: React.FC<Props> = ({ route, navigation }) => {
         onClose={() => setShowAddActionSheet(false)}
         onSelectAddLoan={() => navigation.navigate('AddLoan')}
         onSelectLoanForRepayment={(loanId) => navigation.navigate('LoanDetails', { loanId })}
+      />
+
+      {/* Profile & Settings In-App Sheet */}
+      <ProfileModal
+        visible={isProfileModalOpen}
+        summary={summary}
+        onClose={() => setIsProfileModalOpen(false)}
       />
     </View>
   );

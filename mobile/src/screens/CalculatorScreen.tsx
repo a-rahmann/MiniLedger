@@ -20,6 +20,7 @@ import { RootStackParamList, Loan } from '../types';
 import { api } from '../services/api';
 
 import { useCalculator } from '../hooks/useCalculator';
+import { WalkthroughTarget } from '../components/WalkthroughTarget';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -120,96 +121,98 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = () => {
           </View>
         </View>
 
-        {/* Display Card */}
-        <View
-          style={[
-            styles.displayCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border
-            }
-          ]}
-        >
-          <View style={styles.equationRow}>
-            <Text style={[styles.equationText, { color: colors.textSecondary }]}>
-              {equation || ' '}
-            </Text>
-            <View style={[styles.currencyTag, { backgroundColor: colors.primaryLight }]}>
-              <Text style={[styles.currencyTagText, { color: colors.primary }]}>
-                {currency.symbol} {currency.code}
+        {/* Display Card & Shortcuts */}
+        <WalkthroughTarget id="calculator-main-container">
+          <View
+            style={[
+              styles.displayCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border
+              }
+            ]}
+          >
+            <View style={styles.equationRow}>
+              <Text style={[styles.equationText, { color: colors.textSecondary }]}>
+                {equation || ' '}
+              </Text>
+              <View style={[styles.currencyTag, { backgroundColor: colors.primaryLight }]}>
+                <Text style={[styles.currencyTagText, { color: colors.primary }]}>
+                  {currency.symbol} {currency.code}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.amountRow}>
+              <Text style={[styles.currencyPrefix, { color: colors.textSecondary }]}>
+                {currency.symbol}
+              </Text>
+              <Text
+                style={[
+                  styles.amountText,
+                  { color: colors.text },
+                  display.length > 8 && { fontSize: 32 },
+                  display.length > 11 && { fontSize: 26 }
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {display}
               </Text>
             </View>
           </View>
 
-          <View style={styles.amountRow}>
-            <Text style={[styles.currencyPrefix, { color: colors.textSecondary }]}>
-              {currency.symbol}
+          {/* Quick Split / Tip Shortcuts */}
+          <View style={[styles.quickActionsSection, { marginTop: 12 }]}>
+            <Text style={[styles.quickSectionLabel, { color: colors.textSecondary }]}>
+              Quick Split Shortcuts
             </Text>
-            <Text
-              style={[
-                styles.amountText,
-                { color: colors.text },
-                display.length > 8 && { fontSize: 32 },
-                display.length > 11 && { fontSize: 26 }
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {display}
-            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcutsRow}>
+              <TouchableOpacity
+                style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+                onPress={() => handleSplit(2)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 2 Friends</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+                onPress={() => handleSplit(3)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 3 Friends</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+                onPress={() => handleSplit(4)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 4 Friends</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+                onPress={() => handleSplit(5)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 5 Friends</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+                onPress={() => handleAddTip(5)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.shortcutText, { color: colors.primary }]}>+5% Tip</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+                onPress={() => handleAddTip(10)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.shortcutText, { color: colors.primary }]}>+10% Tip</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
-        </View>
-
-        {/* Quick Split / Tip Shortcuts */}
-        <View style={styles.quickActionsSection}>
-          <Text style={[styles.quickSectionLabel, { color: colors.textSecondary }]}>
-            Quick Split Shortcuts
-          </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcutsRow}>
-            <TouchableOpacity
-              style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleSplit(2)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 2 Friends</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleSplit(3)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 3 Friends</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleSplit(4)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 4 Friends</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleSplit(5)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.shortcutText, { color: colors.text }]}>÷ 5 Friends</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleAddTip(5)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.shortcutText, { color: colors.primary }]}>+5% Tip</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.shortcutChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleAddTip(10)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.shortcutText, { color: colors.primary }]}>+10% Tip</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
+        </WalkthroughTarget>
 
         {/* Keypad Grid */}
         <View style={[styles.keypadCard, { backgroundColor: colors.card, borderColor: colors.border }]}>

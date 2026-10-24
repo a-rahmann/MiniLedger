@@ -23,6 +23,7 @@ import { Input } from '../components/Input';
 import { EditLoanModal } from '../components/EditLoanModal';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { CalculatorModal } from '../components/CalculatorModal';
+import { WalkthroughTarget } from '../components/WalkthroughTarget';
 import { api } from '../services/api';
 import { companionQueue } from '../services/companionQueue';
 import { Loan, RootStackParamList } from '../types';
@@ -283,7 +284,8 @@ export const LoanDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Main Amount & Balance Card */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <WalkthroughTarget id="loan-details-card">
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.amountHeader}>
             <View>
               <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>TOTAL LOAN PRINCIPAL</Text>
@@ -380,6 +382,7 @@ export const LoanDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
           )}
         </View>
+      </WalkthroughTarget>
 
         {/* Detailed Information Grid */}
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}>
@@ -533,15 +536,21 @@ export const LoanDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         {/* Action Buttons Section */}
         <View style={styles.actionsSection}>
           {/* Repayment Trigger Button (Full or Installments) */}
-          {!isRepaid && (
-            <Button
-              title={`Record Repayment (${formatAmount(remainingAmount)})`}
-              onPress={handleOpenRepayModal}
-              loading={repaying}
-              disabled={repaying}
-              style={styles.repayButton}
-            />
-          )}
+          <WalkthroughTarget id="record-payment-section">
+            {!isRepaid ? (
+              <Button
+                title={`Record Repayment (${formatAmount(remainingAmount)})`}
+                onPress={handleOpenRepayModal}
+                loading={repaying}
+                disabled={repaying}
+                style={styles.repayButton}
+              />
+            ) : (
+              <View style={[styles.fixedSecondaryButton, { backgroundColor: colors.cardSecondary, borderColor: colors.border, marginBottom: 8 }]}>
+                <Text style={{ textAlign: 'center', color: colors.repaid, fontWeight: '700' }}>✓ Loan Fully Settled</Text>
+              </View>
+            )}
+          </WalkthroughTarget>
 
           {/* Edit Loan Entry */}
           <TouchableOpacity

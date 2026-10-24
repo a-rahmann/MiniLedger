@@ -13,6 +13,8 @@ import { AddLoanScreen } from '../screens/AddLoanScreen';
 import { LoanDetailsScreen } from '../screens/LoanDetailsScreen';
 import { InsightsScreen } from '../screens/InsightsScreen';
 
+import { navigationRef } from './navigationRef';
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
@@ -35,7 +37,7 @@ export const RootNavigator: React.FC = () => {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
