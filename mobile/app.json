@@ -19,7 +19,10 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#08131F"
       },
-      "package": "com.miniledger.app"
+      "package": "com.miniledger.app",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -35,6 +38,12 @@
       "expo-font",
       "expo-secure-store",
       "expo-status-bar"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9a03ef08-0dc0-43c0-991b-cfadb8f7cbc6"
+      }
+    },
+    "owner": "a_rahmann"
   }
 }

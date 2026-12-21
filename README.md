@@ -52,6 +52,23 @@ npx expo start --lan
 # Scan the terminal QR code with Expo Go on your phone!
 ```
 
+### Pre-built Android APK
+
+You can download and install the standalone Android APK directly without running Expo:
+
+- **Repository Path**: [releases/MiniLedger-v1.0.0.apk](releases/MiniLedger-v1.0.0.apk) (`77.78 MB`, package `com.miniledger.app`, version `1.0.0`)
+- **GitHub Releases**: [MiniLedger v1.0.0 Release](https://github.com/a-rahmann/MiniLedger/releases/tag/v1.0.0)
+
+**Install on Android Emulator** (with the backend running on your PC at port `4000`):
+```powershell
+adb install releases/MiniLedger-v1.0.0.apk
+```
+*(The standalone APK defaults to `http://10.0.2.2:4000` when `EXPO_PUBLIC_API_BASE_URL` is not embedded at build time. To point an APK at a physical-device LAN IP or hosted server, set `EXPO_PUBLIC_API_BASE_URL` in `mobile/eas.json` and rebuild with `npx eas-cli build --platform android --profile preview`.)*
+
+**Install on a Physical Android Device**:
+1. Download `MiniLedger-v1.0.0.apk` on your phone.
+2. Open the file and allow **Install from Unknown Sources** if prompted.
+
 ---
 
 ## 2. Features
@@ -391,6 +408,13 @@ A large QR code will appear in your terminal.
 - **Android Emulator**: Press `a` in the terminal to automatically launch on the running emulator.
 
 *(Note: If you ever change `mobile/.env`, press `r` in the terminal to reload, or restart with `npx expo start --lan -c` to clear the cache).*
+
+### Building a Standalone Android APK (EAS Build)
+To generate a new standalone `.apk` using `mobile/eas.json` (`preview` profile):
+```powershell
+cd mobile
+npx eas-cli build --platform android --profile preview
+```
 
 ---
 
