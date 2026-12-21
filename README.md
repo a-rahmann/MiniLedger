@@ -572,12 +572,6 @@ Ran all test suites.
 
 ---
 
-## 16. Demo Video
-
-> **Demo Video**: [Demo Video Link Placeholder — 2-3 minute walkthrough URL to be added]
-
----
-
 ## Assessment Note
 
 This project was developed for educational and technical assessment purposes.
