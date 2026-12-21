@@ -54,21 +54,24 @@ npx expo start --lan
 
 ### Pre-built Android APK
 
-You can download and install the standalone Android APK directly without running Expo:
+You can download and install the standalone Android APK directly without running Expo or a backend server:
 
-- **Direct APK Download**: [Download MiniLedger-v1.0.0.apk](https://github.com/a-rahmann/MiniLedger/releases/download/v1.0.0/MiniLedger-v1.0.0.apk) (`77.78 MB`, package `com.miniledger.app`, version `1.0.0`)
+- **Direct APK Download**: [Download MiniLedger-v1.0.0.apk](https://github.com/a-rahmann/MiniLedger/releases/download/v1.0.0/MiniLedger-v1.0.0.apk) (`77.88 MB`, package `com.miniledger.app`, version `1.0.0`)
 - **GitHub Release Page**: [MiniLedger v1.0.0 Release](https://github.com/a-rahmann/MiniLedger/releases/tag/v1.0.0)
 - **Repository Path**: [releases/MiniLedger-v1.0.0.apk](releases/MiniLedger-v1.0.0.apk)
 
-**Install on Android Emulator** (with the backend running on your PC at port `4000`):
+**How the Standalone APK Works (Offline Mode)**:
+- **What is NOT in this APK**: There is **no login/OTP page** and **no backend server / PostgreSQL requirement** (no network calls).
+- **What IS in this APK**: Opening the app takes you **directly to the Home / Dashboard**, and all loans, repayments, analytics, profile details, and receipt images are stored locally on your device using **internal storage** (`AsyncStorage`).
+
+**Install on a Physical Android Device**:
+1. Download `MiniLedger-v1.0.0.apk` from the direct link above on your phone.
+2. Open the file and allow **Install from Unknown Sources** if prompted.
+
+**Install on Android Emulator** (optional):
 ```powershell
 adb install releases/MiniLedger-v1.0.0.apk
 ```
-*(The standalone APK defaults to `http://10.0.2.2:4000` when `EXPO_PUBLIC_API_BASE_URL` is not embedded at build time. To point an APK at a physical-device LAN IP or hosted server, set `EXPO_PUBLIC_API_BASE_URL` in `mobile/eas.json` and rebuild with `npx eas-cli build --platform android --profile preview`.)*
-
-**Install on a Physical Android Device**:
-1. Download `MiniLedger-v1.0.0.apk` on your phone.
-2. Open the file and allow **Install from Unknown Sources** if prompted.
 
 ---
 

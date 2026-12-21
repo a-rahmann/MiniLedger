@@ -5,8 +5,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { RootStackParamList } from '../types';
-import { LoginScreen } from '../screens/LoginScreen';
-import { OtpScreen } from '../screens/OtpScreen';
 import { MainScreen } from '../screens/MainScreen';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { AddLoanScreen } from '../screens/AddLoanScreen';
@@ -18,7 +16,7 @@ import { navigationRef } from './navigationRef';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isLoading } = useAuth();
   const { colors } = useTheme();
 
   if (isLoading) {
@@ -39,39 +37,29 @@ export const RootNavigator: React.FC = () => {
   return (
     <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
+        initialRouteName="Main"
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.background }
         }}
       >
-        {!isAuthenticated ? (
-          // Auth Stack
-          <>
-            <Stack.Screen name="Login" component={LoginScreen} />
-            <Stack.Screen name="Otp" component={OtpScreen} />
-          </>
-        ) : (
-          // Protected App Stack
-          <>
-            <Stack.Screen name="Main" component={MainScreen} />
-            <Stack.Screen name="Dashboard" component={DashboardScreen} />
-            <Stack.Screen
-              name="AddLoan"
-              component={AddLoanScreen}
-              options={{ animation: 'slide_from_bottom' }}
-            />
-            <Stack.Screen
-              name="LoanDetails"
-              component={LoanDetailsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="Insights"
-              component={InsightsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-          </>
-        )}
+        <Stack.Screen name="Main" component={MainScreen} />
+        <Stack.Screen name="Dashboard" component={DashboardScreen} />
+        <Stack.Screen
+          name="AddLoan"
+          component={AddLoanScreen}
+          options={{ animation: 'slide_from_bottom' }}
+        />
+        <Stack.Screen
+          name="LoanDetails"
+          component={LoanDetailsScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="Insights"
+          component={InsightsScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );

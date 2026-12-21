@@ -1,9 +1,9 @@
-import * as SecureStore from 'expo-secure-store';
-import { NativeModules, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   CreateLoanPayload,
   FinancialSummary,
   Loan,
+  LoanRepayment,
   MonthlySummary,
   RepayLoanPayload,
   UpdateLoanPayload,
@@ -11,215 +11,236 @@ import {
   User
 } from '../types';
 
-const TOKEN_KEY = 'miniledger_jwt_token';
+const STORAGE_KEYS = {
+  USER: 'miniledger_local_user_v1',
+  LOANS: 'miniledger_local_loans_v1',
+  NEXT_LOAN_ID: 'miniledger_local_next_loan_id_v1',
+  NEXT_REPAYMENT_ID: 'miniledger_local_next_repayment_id_v1'
+};
 
-// Automatically resolve backend host:
-// 1. EXPO_PUBLIC_API_BASE_URL env variable if specified
-// 2. Metro packager host IP from NativeModules.SourceCode.scriptURL (dynamic for physical devices over Wi-Fi)
-// 3. Current LAN IP (192.168.31.44) or localhost
-function resolveBaseUrl(): string {
-  if (process.env.EXPO_PUBLIC_API_BASE_URL) {
-    return process.env.EXPO_PUBLIC_API_BASE_URL;
-  }
-  try {
-    const scriptURL: string | undefined = NativeModules?.SourceCode?.scriptURL;
-    if (scriptURL) {
-      const match = scriptURL.match(/^https?:\/\/([^/:]+)/);
-      if (match && match[1] && match[1] !== 'localhost' && match[1] !== '127.0.0.1') {
-        return `http://${match[1]}:4000`;
-      }
-    }
-  } catch {
-    // Ignore and proceed to fallback
-  }
-  return Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
+const DEFAULT_USER: User = {
+  id: 1,
+  phoneNumber: 'Local Device',
+  name: 'MiniLedger User',
+  email: null,
+  profilePhoto: null
+};
+
+// In-memory cache of loanId -> receiptPath for synchronous getReceiptUrl()
+const receiptCache = new Map<number, string | null>();
+
+function getTodayDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
-const API_BASE_URL = resolveBaseUrl();
-
-let cachedToken: string | null = null;
-
-// Token persistence helpers with web fallback
-export async function saveAuthToken(token: string): Promise<void> {
-  cachedToken = token;
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(TOKEN_KEY, token);
-      }
-    } else {
-      await SecureStore.setItemAsync(TOKEN_KEY, token);
-    }
-  } catch (error) {
-    console.error('[Storage] Error saving auth token:', error);
-  }
+function computeIsOverdue(loan: Pick<Loan, 'status' | 'dueDate'>): boolean {
+  if (loan.status === 'repaid') return false;
+  return loan.dueDate < getTodayDateString();
 }
 
-export async function getAuthToken(): Promise<string | null> {
-  if (cachedToken) return cachedToken;
-  try {
-    let token: string | null = null;
-    if (Platform.OS === 'web') {
-      if (typeof localStorage !== 'undefined') {
-        token = localStorage.getItem(TOKEN_KEY);
-      }
-    } else {
-      token = await SecureStore.getItemAsync(TOKEN_KEY);
-    }
-    if (token) {
-      cachedToken = token;
-    }
-    return token;
-  } catch (error) {
-    console.error('[Storage] Error retrieving auth token:', error);
-    return null;
-  }
-}
-
-export async function removeAuthToken(): Promise<void> {
-  cachedToken = null;
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem(TOKEN_KEY);
-      }
-    } else {
-      await SecureStore.deleteItemAsync(TOKEN_KEY);
-    }
-  } catch (error) {
-    console.error('[Storage] Error deleting auth token:', error);
-  }
-}
-
-interface RequestOptions extends RequestInit {
-  requiresAuth?: boolean;
-  timeoutMs?: number;
-}
-
-async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint}`;
-  const headers: Record<string, string> = {};
-
-  if (!(options.body instanceof FormData)) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  if (options.requiresAuth !== false) {
-    const token = await getAuthToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  }
-
-  // Merge headers
-  const mergedHeaders = {
-    ...headers,
-    ...(options.headers as Record<string, string>)
+function normalizeLoan(loan: Loan): Loan {
+  const paidAmount = Number(loan.paidAmount || 0);
+  const amount = Number(loan.amount || 0);
+  const remainingAmount = Math.max(0, Number((amount - paidAmount).toFixed(2)));
+  const status = remainingAmount <= 0 ? 'repaid' : 'pending';
+  const normalized: Loan = {
+    ...loan,
+    amount,
+    paidAmount,
+    remainingAmount,
+    status,
+    isOverdue: computeIsOverdue({ status, dueDate: loan.dueDate }),
+    repayments: Array.isArray(loan.repayments) ? loan.repayments : []
   };
+  receiptCache.set(normalized.id, normalized.receiptPath || null);
+  return normalized;
+}
 
-  const controller = new AbortController();
-  const timeoutMs = options.timeoutMs || 10000;
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
+async function readLoans(): Promise<Loan[]> {
   try {
-    const response = await fetch(url, {
-      ...options,
-      headers: mergedHeaders,
-      signal: controller.signal
-    });
-
-    clearTimeout(timeoutId);
-
-    const responseText = await response.text();
-    let data: any = {};
-    if (responseText) {
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        data = { message: responseText };
-      }
-    }
-
-    if (!response.ok) {
-      const errorMessage =
-        data.error?.message ||
-        data.message ||
-        `Request failed with status ${response.status}`;
-      const error: any = new Error(errorMessage);
-      error.status = response.status;
-      error.data = data;
-      throw error;
-    }
-
-    return data as T;
-  } catch (err: any) {
-    clearTimeout(timeoutId);
-    if (err.name === 'AbortError') {
-      throw new Error(
-        `Connection timed out (${timeoutMs / 1000}s) connecting to ${API_BASE_URL}. Ensure your phone and PC are on the same Wi-Fi network and backend is running.`
-      );
-    }
-    if (err.message && (err.message.includes('Network request failed') || err.message.includes('Failed to fetch'))) {
-      throw new Error(
-        `Unable to reach MiniLedger backend at ${API_BASE_URL}. Ensure the backend server is running and your phone is on the same Wi-Fi.`
-      );
-    }
-    throw err;
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOANS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(normalizeLoan);
+  } catch (err) {
+    console.error('[LocalDB] Failed to read loans:', err);
+    return [];
   }
 }
+
+async function writeLoans(loans: Loan[]): Promise<void> {
+  const normalized = loans.map(normalizeLoan);
+  await AsyncStorage.setItem(STORAGE_KEYS.LOANS, JSON.stringify(normalized));
+}
+
+async function getNextId(key: string): Promise<number> {
+  const raw = await AsyncStorage.getItem(key);
+  const current = raw ? parseInt(raw, 10) : 1;
+  const next = Number.isFinite(current) && current > 0 ? current : 1;
+  await AsyncStorage.setItem(key, String(next + 1));
+  return next;
+}
+
+async function readUser(): Promise<User> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.USER);
+    if (!raw) {
+      await AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(DEFAULT_USER));
+      return DEFAULT_USER;
+    }
+    return { ...DEFAULT_USER, ...JSON.parse(raw) };
+  } catch (err) {
+    console.error('[LocalDB] Failed to read user:', err);
+    return DEFAULT_USER;
+  }
+}
+
+// Token helpers retained for compatibility (unused in offline local-storage mode)
+export async function saveAuthToken(_token: string): Promise<void> {}
+export async function getAuthToken(): Promise<string | null> {
+  return 'local-device-session';
+}
+export async function removeAuthToken(): Promise<void> {}
 
 export const api = {
   getBaseUrl(): string {
-    return API_BASE_URL;
+    return 'local://device-storage';
   },
 
-  // Auth Endpoints
+  // Auth / Profile Endpoints (local device storage)
   async requestOtp(phoneNumber: string): Promise<{ success: boolean; message: string; data: { phoneNumber: string; devMockOtp?: string } }> {
-    return request('/api/auth/request-otp', {
-      method: 'POST',
-      body: JSON.stringify({ phoneNumber }),
-      requiresAuth: false
-    });
+    return {
+      success: true,
+      message: 'Offline local mode enabled.',
+      data: { phoneNumber }
+    };
   },
 
-  async verifyOtp(phoneNumber: string, otp: string): Promise<{ success: boolean; token: string; user: User }> {
-    return request('/api/auth/verify-otp', {
-      method: 'POST',
-      body: JSON.stringify({ phoneNumber, otp }),
-      requiresAuth: false
-    });
+  async verifyOtp(_phoneNumber: string, _otp: string): Promise<{ success: boolean; token: string; user: User }> {
+    const user = await readUser();
+    return { success: true, token: 'local-device-session', user };
   },
 
   async getMe(): Promise<{ success: boolean; user: User }> {
-    return request('/api/auth/me', {
-      method: 'GET'
-    });
+    const user = await readUser();
+    return { success: true, user };
   },
 
   async updateProfile(data: UpdateProfilePayload): Promise<{ success: boolean; user: User }> {
-    return request('/api/auth/profile', {
-      method: 'PUT',
-      body: JSON.stringify(data)
-    });
+    const current = await readUser();
+    let profilePhoto = current.profilePhoto ?? null;
+
+    if (data.removeProfilePhoto) {
+      profilePhoto = null;
+    } else if (data.profilePhotoBase64) {
+      profilePhoto = data.profilePhotoBase64.startsWith('data:')
+        ? data.profilePhotoBase64
+        : `data:image/jpeg;base64,${data.profilePhotoBase64}`;
+    }
+
+    const updated: User = {
+      ...current,
+      name: data.name !== undefined ? data.name : current.name,
+      email: data.email !== undefined ? data.email : current.email,
+      profilePhoto
+    };
+
+    await AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updated));
+    return { success: true, user: updated };
   },
 
   getProfilePhotoUrl(filename?: string | null): string | null {
     if (!filename) return null;
-    return `${API_BASE_URL}/api/auth/profile-photo/${encodeURIComponent(filename)}`;
+    return filename;
   },
 
   // Summary Endpoint
   async getSummary(): Promise<FinancialSummary> {
-    return request('/api/summary', {
-      method: 'GET'
-    });
+    const loans = await readLoans();
+    let totalLent = 0;
+    let totalRepaid = 0;
+    let outstandingBalance = 0;
+    let overdueAmount = 0;
+    let pendingCount = 0;
+    let repaidCount = 0;
+
+    for (const loan of loans) {
+      totalLent += loan.amount;
+      totalRepaid += loan.paidAmount;
+      if (loan.status === 'repaid') {
+        repaidCount += 1;
+      } else {
+        pendingCount += 1;
+        outstandingBalance += loan.remainingAmount;
+        if (loan.isOverdue) {
+          overdueAmount += loan.remainingAmount;
+        }
+      }
+    }
+
+    return {
+      totalLent: Number(totalLent.toFixed(2)),
+      totalRepaid: Number(totalRepaid.toFixed(2)),
+      outstandingBalance: Number(outstandingBalance.toFixed(2)),
+      overdueAmount: Number(overdueAmount.toFixed(2)),
+      loanCount: loans.length,
+      pendingCount,
+      repaidCount
+    };
   },
 
   async getMonthlySummary(month?: string): Promise<MonthlySummary> {
-    const query = month ? `?month=${encodeURIComponent(month)}` : '';
-    return request(`/api/summary/monthly${query}`, {
-      method: 'GET'
-    });
+    const loans = await readLoans();
+    const targetMonth = month || getTodayDateString().slice(0, 7);
+
+    let totalLent = 0;
+    let totalRepaid = 0;
+    let loansCreatedCount = 0;
+    let loansRepaidCount = 0;
+    let paymentsCount = 0;
+    let outstandingBalance = 0;
+    let overdueAmount = 0;
+
+    for (const loan of loans) {
+      const createdMonth = (loan.createdAt || '').slice(0, 7);
+      if (createdMonth === targetMonth) {
+        totalLent += loan.amount;
+        loansCreatedCount += 1;
+        if (loan.status === 'pending') {
+          outstandingBalance += loan.remainingAmount;
+          if (loan.isOverdue) {
+            overdueAmount += loan.remainingAmount;
+          }
+        }
+      }
+
+      if (loan.repaidAt && loan.repaidAt.slice(0, 7) === targetMonth) {
+        loansRepaidCount += 1;
+      }
+
+      for (const rep of loan.repayments || []) {
+        if ((rep.createdAt || '').slice(0, 7) === targetMonth) {
+          totalRepaid += Number(rep.amount || 0);
+          paymentsCount += 1;
+        }
+      }
+    }
+
+    return {
+      month: targetMonth,
+      totalLent: Number(totalLent.toFixed(2)),
+      totalRepaid: Number(totalRepaid.toFixed(2)),
+      loansCreatedCount,
+      loansRepaidCount,
+      paymentsCount,
+      outstandingBalance: Number(outstandingBalance.toFixed(2)),
+      overdueAmount: Number(overdueAmount.toFixed(2))
+    };
   },
 
   // Loans Endpoints
@@ -231,116 +252,241 @@ export const api = {
     page?: number;
     limit?: number;
   }): Promise<{ success: boolean; loans: Loan[]; items?: Loan[]; pagination?: any }> {
-    let query = '';
-    if (params) {
-      const parts: string[] = [];
-      if (params.search) parts.push(`search=${encodeURIComponent(params.search)}`);
-      if (params.status && params.status !== 'all') parts.push(`status=${encodeURIComponent(params.status)}`);
-      if (params.sortBy) parts.push(`sortBy=${encodeURIComponent(params.sortBy)}`);
-      if (params.sortOrder) parts.push(`sortOrder=${encodeURIComponent(params.sortOrder)}`);
-      if (params.page) parts.push(`page=${params.page}`);
-      if (params.limit) parts.push(`limit=${params.limit}`);
-      if (parts.length > 0) {
-        query = `?${parts.join('&')}`;
+    let loans = await readLoans();
+
+    if (params?.search) {
+      const q = params.search.trim().toLowerCase();
+      if (q) {
+        loans = loans.filter(
+          (l) =>
+            l.friendName.toLowerCase().includes(q) ||
+            (l.description || '').toLowerCase().includes(q)
+        );
       }
     }
-    return request(`/api/loans${query}`, {
-      method: 'GET'
+
+    if (params?.status && params.status !== 'all') {
+      if (params.status === 'overdue') {
+        loans = loans.filter((l) => l.status === 'pending' && l.isOverdue);
+      } else if (params.status === 'pending') {
+        loans = loans.filter((l) => l.status === 'pending');
+      } else if (params.status === 'repaid') {
+        loans = loans.filter((l) => l.status === 'repaid');
+      }
+    }
+
+    const sortBy = params?.sortBy || 'created_at';
+    const sortOrder = (params?.sortOrder || 'desc').toLowerCase() === 'asc' ? 1 : -1;
+
+    loans.sort((a, b) => {
+      if (sortBy === 'amount') {
+        return (a.amount - b.amount) * sortOrder;
+      }
+      if (sortBy === 'due_date' || sortBy === 'dueDate') {
+        return a.dueDate.localeCompare(b.dueDate) * sortOrder;
+      }
+      return a.createdAt.localeCompare(b.createdAt) * sortOrder;
     });
+
+    const total = loans.length;
+    if (params?.page && params?.limit) {
+      const start = (params.page - 1) * params.limit;
+      const paged = loans.slice(start, start + params.limit);
+      return {
+        success: true,
+        loans: paged,
+        items: paged,
+        pagination: { page: params.page, limit: params.limit, total }
+      };
+    }
+
+    return { success: true, loans, items: loans };
   },
 
   async getLoanById(id: number): Promise<{ success: boolean; loan: Loan }> {
-    return request(`/api/loans/${id}`, {
-      method: 'GET'
-    });
+    const loans = await readLoans();
+    const found = loans.find((l) => l.id === id);
+    if (!found) {
+      throw new Error('Loan not found.');
+    }
+    return { success: true, loan: found };
   },
 
   async createLoan(payload: CreateLoanPayload): Promise<{ success: boolean; loan: Loan }> {
+    const loans = await readLoans();
+    const id = await getNextId(STORAGE_KEYS.NEXT_LOAN_ID);
+
+    let receiptPath: string | null = null;
     if (payload.receipt?.base64) {
-      return request('/api/loans', {
-        method: 'POST',
-        body: JSON.stringify({
-          friendName: payload.friendName,
-          amount: payload.amount,
-          dueDate: payload.dueDate,
-          description: payload.description || undefined,
-          receiptBase64: payload.receipt.base64,
-          receiptMimeType: payload.receipt.type,
-          receiptFileName: payload.receipt.name
-        })
-      });
+      const mime = payload.receipt.type || 'image/jpeg';
+      receiptPath = payload.receipt.base64.startsWith('data:')
+        ? payload.receipt.base64
+        : `data:${mime};base64,${payload.receipt.base64}`;
+    } else if (payload.receipt?.uri) {
+      receiptPath = payload.receipt.uri;
     }
 
-    return request('/api/loans', {
-      method: 'POST',
-      body: JSON.stringify({
-        friendName: payload.friendName,
-        amount: payload.amount,
-        dueDate: payload.dueDate,
-        description: payload.description || undefined
-      })
+    const newLoan: Loan = normalizeLoan({
+      id,
+      userId: 1,
+      friendName: payload.friendName.trim(),
+      amount: Number(payload.amount),
+      paidAmount: 0,
+      remainingAmount: Number(payload.amount),
+      dueDate: payload.dueDate,
+      status: 'pending',
+      description: payload.description?.trim() || null,
+      createdAt: new Date().toISOString(),
+      repaidAt: null,
+      receiptPath,
+      isOverdue: false,
+      repayments: []
     });
+
+    await writeLoans([newLoan, ...loans]);
+    return { success: true, loan: newLoan };
   },
 
   async updateLoan(
     id: number,
     payload: UpdateLoanPayload
   ): Promise<{ success: boolean; message: string; loan: Loan }> {
-    return request(`/api/loans/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload)
+    const loans = await readLoans();
+    const idx = loans.findIndex((l) => l.id === id);
+    if (idx === -1) {
+      throw new Error('Loan not found.');
+    }
+
+    const current = loans[idx];
+    let receiptPath = current.receiptPath;
+
+    if (payload.removeReceipt) {
+      receiptPath = null;
+    } else if (payload.receiptBase64) {
+      const mime = payload.receiptMimeType || 'image/jpeg';
+      receiptPath = payload.receiptBase64.startsWith('data:')
+        ? payload.receiptBase64
+        : `data:${mime};base64,${payload.receiptBase64}`;
+    }
+
+    const updatedAmount = payload.amount !== undefined ? Number(payload.amount) : current.amount;
+    const remainingAmount = Math.max(0, Number((updatedAmount - current.paidAmount).toFixed(2)));
+    const status = remainingAmount <= 0 ? 'repaid' : 'pending';
+
+    const updatedLoan = normalizeLoan({
+      ...current,
+      friendName: payload.friendName !== undefined ? payload.friendName.trim() : current.friendName,
+      amount: updatedAmount,
+      remainingAmount,
+      status,
+      repaidAt: status === 'repaid' ? current.repaidAt || new Date().toISOString() : null,
+      dueDate: payload.dueDate !== undefined ? payload.dueDate : current.dueDate,
+      description: payload.description !== undefined ? payload.description : current.description,
+      receiptPath
     });
+
+    loans[idx] = updatedLoan;
+    await writeLoans(loans);
+    return { success: true, message: 'Loan updated.', loan: updatedLoan };
   },
 
   async markAsRepaid(
     id: number,
     payload?: RepayLoanPayload
   ): Promise<{ success: boolean; message: string; loan: Loan }> {
-    return request(`/api/loans/${id}/repay`, {
-      method: 'PATCH',
-      body: payload ? JSON.stringify(payload) : undefined
+    const loans = await readLoans();
+    const idx = loans.findIndex((l) => l.id === id);
+    if (idx === -1) {
+      throw new Error('Loan not found.');
+    }
+
+    const current = loans[idx];
+    const payAmount =
+      payload?.amount !== undefined ? Number(payload.amount) : current.remainingAmount;
+
+    if (!Number.isFinite(payAmount) || payAmount <= 0) {
+      throw new Error('Repayment amount must be greater than zero.');
+    }
+    if (payAmount > current.remainingAmount + 0.001) {
+      throw new Error('Repayment amount cannot exceed remaining balance.');
+    }
+
+    const repaymentId = await getNextId(STORAGE_KEYS.NEXT_REPAYMENT_ID);
+    const nowIso = new Date().toISOString();
+    const repayment: LoanRepayment = {
+      id: repaymentId,
+      loanId: id,
+      amount: Number(payAmount.toFixed(2)),
+      notes: payload?.notes?.trim() || null,
+      createdAt: nowIso
+    };
+
+    const newPaidAmount = Number((current.paidAmount + repayment.amount).toFixed(2));
+    const newRemaining = Math.max(0, Number((current.amount - newPaidAmount).toFixed(2)));
+    const newStatus = newRemaining <= 0 ? 'repaid' : 'pending';
+
+    const updatedLoan = normalizeLoan({
+      ...current,
+      paidAmount: newPaidAmount,
+      remainingAmount: newRemaining,
+      status: newStatus,
+      repaidAt: newStatus === 'repaid' ? nowIso : null,
+      repayments: [repayment, ...(current.repayments || [])]
     });
+
+    loans[idx] = updatedLoan;
+    await writeLoans(loans);
+    return { success: true, message: 'Repayment recorded.', loan: updatedLoan };
   },
 
   async deleteLoan(id: number): Promise<{ success: boolean; message: string }> {
-    return request(`/api/loans/${id}`, {
-      method: 'DELETE'
-    });
+    const loans = await readLoans();
+    const filtered = loans.filter((l) => l.id !== id);
+    receiptCache.delete(id);
+    await writeLoans(filtered);
+    return { success: true, message: 'Loan deleted.' };
   },
 
-  async uploadReceipt(loanId: number, file: { base64?: string; uri: string; name: string; type: string }): Promise<{ success: boolean; loan: Loan }> {
-    if (file.base64) {
-      return request(`/api/loans/${loanId}/receipt`, {
-        method: 'POST',
-        body: JSON.stringify({
-          receiptBase64: file.base64,
-          receiptMimeType: file.type,
-          receiptFileName: file.name
-        })
-      });
+  async uploadReceipt(
+    loanId: number,
+    file: { base64?: string; uri: string; name: string; type: string }
+  ): Promise<{ success: boolean; loan: Loan }> {
+    const loans = await readLoans();
+    const idx = loans.findIndex((l) => l.id === loanId);
+    if (idx === -1) {
+      throw new Error('Loan not found.');
     }
 
-    const formData = new FormData();
-    const fileObj: any = {
-      uri: file.uri,
-      name: file.name,
-      type: file.type
-    };
-    formData.append('receipt', fileObj);
+    let receiptPath: string;
+    if (file.base64) {
+      const mime = file.type || 'image/jpeg';
+      receiptPath = file.base64.startsWith('data:')
+        ? file.base64
+        : `data:${mime};base64,${file.base64}`;
+    } else {
+      receiptPath = file.uri;
+    }
 
-    return request(`/api/loans/${loanId}/receipt`, {
-      method: 'POST',
-      body: formData
+    const updatedLoan = normalizeLoan({
+      ...loans[idx],
+      receiptPath
     });
+
+    loans[idx] = updatedLoan;
+    await writeLoans(loans);
+    return { success: true, loan: updatedLoan };
   },
 
-  getReceiptUrl(loanId: number, token?: string | null): string {
-    const t = token || cachedToken;
-    return `${API_BASE_URL}/api/loans/${loanId}/receipt${t ? `?token=${encodeURIComponent(t)}` : ''}`;
+  getReceiptUrl(loanId: number, _token?: string | null): string {
+    return receiptCache.get(loanId) || '';
   },
 
   async getReceiptUrlAsync(loanId: number): Promise<string> {
-    const token = await getAuthToken();
-    return `${API_BASE_URL}/api/loans/${loanId}/receipt${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    if (receiptCache.has(loanId)) {
+      return receiptCache.get(loanId) || '';
+    }
+    const loans = await readLoans();
+    const found = loans.find((l) => l.id === loanId);
+    return found?.receiptPath || '';
   }
 };

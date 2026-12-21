@@ -483,23 +483,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </View>
                 <View>
                   <Text style={[styles.settingTitle, { color: colors.text }]}>Version</Text>
-                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>MiniLedger Assessment v1.0.0</Text>
+                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>MiniLedger Offline v1.0.0 (Internal Storage)</Text>
                 </View>
               </View>
               <Text style={[styles.settingValue, { color: colors.textSecondary }]}>v1.0.0</Text>
             </View>
-
-            {/* Log Out Button */}
-            <TouchableOpacity
-              style={[styles.logoutActionBtn, { borderColor: colors.overdue, backgroundColor: colors.overdueLight }]}
-              onPress={handleLogout}
-              activeOpacity={0.8}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="log-out-outline" size={18} color={colors.overdueDark} style={{ marginRight: 6 }} />
-                <Text style={[styles.logoutActionText, { color: colors.overdueDark }]}>Log Out of MiniLedger</Text>
-              </View>
-            </TouchableOpacity>
           </ScrollView>
         </View>
       </View>
