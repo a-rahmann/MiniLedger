@@ -56,8 +56,9 @@ npx expo start --lan
 
 You can download and install the standalone Android APK directly without running Expo:
 
-- **Repository Path**: [releases/MiniLedger-v1.0.0.apk](releases/MiniLedger-v1.0.0.apk) (`77.78 MB`, package `com.miniledger.app`, version `1.0.0`)
-- **GitHub Releases**: [MiniLedger v1.0.0 Release](https://github.com/a-rahmann/MiniLedger/releases/tag/v1.0.0)
+- **Direct APK Download**: [Download MiniLedger-v1.0.0.apk](https://github.com/a-rahmann/MiniLedger/releases/download/v1.0.0/MiniLedger-v1.0.0.apk) (`77.78 MB`, package `com.miniledger.app`, version `1.0.0`)
+- **GitHub Release Page**: [MiniLedger v1.0.0 Release](https://github.com/a-rahmann/MiniLedger/releases/tag/v1.0.0)
+- **Repository Path**: [releases/MiniLedger-v1.0.0.apk](releases/MiniLedger-v1.0.0.apk)
 
 **Install on Android Emulator** (with the backend running on your PC at port `4000`):
 ```powershell
